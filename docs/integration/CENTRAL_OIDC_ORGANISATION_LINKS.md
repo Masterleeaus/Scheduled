@@ -30,14 +30,14 @@ Routes: `GET /auth/titan/scheduled/start`, `GET /auth/titan/scheduled/callback`,
 
 ## Session revocation
 - Central sends `session_revoked.v1` (source `central`, payload `applicationId`, `logtoSubject`, `generation`) to `POST /api/central/events`, signed with the shared HMAC secret. Events for other application ids are ignored.
-- Scheduled records the highest generation per company and subject in `central_session_revocations` (migration `2026_12_13_000001`, subject stored as SHA-256).
+- Scheduled records the highest generation per company and subject in `central_session_revocations` (migration `2026_12_13_000003`, subject stored as SHA-256).
 - The `central.session` middleware on every signed-in route ends any Central session whose generation is lower than the recorded one, and also ends sessions past their recheck time. A database error answers 503 rather than letting the session through.
 
 ## Sign-out
 Local sign-out happens first. For a Central session, the person is then sent to Logto's `end_session_endpoint` with `client_id` and `post_logout_redirect_uri`.
 
 ## DB schema and release safety
-- Migrations 000004 and `2026_12_13_000001` are additive and in the strict initial feature migration registry. Do not run them against a production database without an approved backup and migration rehearsal.
+- Migrations 000004 and `2026_12_13_000003` are additive and in the strict initial feature migration registry. Do not run them against a production database without an approved backup and migration rehearsal.
 - Native PostgreSQL migration, pre-existing MySQL installs and live two-company membership tests remain separate acceptance requirements. See Scheduled #5, #7, #15, #49 and Central #82.
 
 ## What is still open
