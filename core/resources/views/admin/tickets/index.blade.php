@@ -97,8 +97,8 @@
                               <td>
                                  #{{$ticket->ticket_number}}
                               </td>
-                              <td>{{$ticket->user->username}}</td>
-                              <td>{{$ticket->user->email}}</td>
+                              <td>{{ optional($ticket->user)->username ?? __("Deleted user") }}</td>
+                              <td>{{ optional($ticket->user)->email ?? "-" }}</td>
                               <td>{{$ticket->subject}}</td>
                               <td>
                                  @if($ticket->status == 'pending')

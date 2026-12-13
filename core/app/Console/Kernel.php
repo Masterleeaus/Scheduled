@@ -29,7 +29,7 @@ class Kernel extends ConsoleKernel
         // $schedule->command('inspire')
         //          ->hourly();
         $bex = BasicExtra::first();
-        if ($bex->recurring_billing == 1) {
+        if ($bex && $bex->recurring_billing == 1) {
             $schedule->command('subscription:check')->daily();
         }
     }

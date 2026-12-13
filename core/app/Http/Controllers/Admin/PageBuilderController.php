@@ -210,6 +210,11 @@ class PageBuilderController extends Controller
             }
         }
 
+        // Unknown or missing ?type: nothing to open in the builder.
+        if (! isset($data)) {
+            abort(404);
+        }
+
         $data['builder_revision'] = hash('sha256', implode("\0", [(string)$data->html, (string)$data->css, (string)$data->components, (string)$data->styles]));
         $data['id'] = $data->id;
         $data['lang'] = $lang;

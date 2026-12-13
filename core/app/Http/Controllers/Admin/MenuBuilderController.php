@@ -137,6 +137,11 @@ class MenuBuilderController extends Controller
 
         $data['lang'] = $lang;
 
+        // Unknown or missing ?type: there is no mega menu to edit.
+        if (! isset($megamenu)) {
+            abort(404);
+        }
+
         if ($megamenu->count() == 0) {
             $megamenu = new Megamenu;
             $megamenu->language_id = $lang->id;

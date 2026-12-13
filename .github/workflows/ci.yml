@@ -71,3 +71,63 @@ jobs:
             exit 1
           fi
           php -r '$j=json_decode(file_get_contents($argv[1]),true); if(!is_array($j)||$j["total"]<1){fwrite(STDERR,"preflight JSON invalid\n");exit(1);} $ready=($j["passed"]===$j["total"]); if(($ready?0:1)!==(int)$argv[2]){fwrite(STDERR,"preflight exit code does not match readiness\n");exit(1);}' "$RUNNER_TEMP/preflight.json" "$rc"
+
+  # Fresh PostgreSQL install path (ADR-009): run every Laravel migration on an empty PostgreSQL 16
+  # database, load the installer's site content with scheduled:seed-postgres, then boot the app and
+  # request the public pages and every parameter-free admin page. Throwaway credentials, CI only.
+  postgres-install:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: titan_ci
+          POSTGRES_PASSWORD: titan_ci
+          POSTGRES_DB: scheduled_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U titan_ci -d scheduled_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      APP_KEY: base64:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: scheduled_ci
+      DB_USERNAME: titan_ci
+      DB_PASSWORD: titan_ci
+      CACHE_DRIVER: array
+      SESSION_DRIVER: array
+    steps:
+      - uses: actions/checkout@v4 # major-version pin only
+
+      - name: PHP PostgreSQL driver
+        run: |
+          php -v
+          if ! php -r 'exit(extension_loaded("pdo_pgsql") ? 0 : 1);'; then
+            sudo apt-get update -q && sudo apt-get install -y -q php8.3-pgsql
+          fi
+          php -r 'exit(extension_loaded("pdo_pgsql") ? 0 : 1);'
+
+      - name: Run all migrations on PostgreSQL
+        working-directory: core
+        run: php artisan migrate --force
+
+      - name: Load installer site content
+        working-directory: core
+        run: php artisan scheduled:seed-postgres
+
+      - name: Boot and request public and admin pages
+        run: php integration/tests/pgsql_install_smoke.php
+
+      - name: Pass redemption ledger on PostgreSQL
+        env:
+          TEST_PG_HOST: 127.0.0.1
+          TEST_PG_PORT: 5432
+          TEST_PG_DB: scheduled_ci
+          TEST_PG_USER: titan_ci
+          TEST_PG_PASSWORD: titan_ci
+        run: php integration/tests/pass_redeem_pgsql.php
