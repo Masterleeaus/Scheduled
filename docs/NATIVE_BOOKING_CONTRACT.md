@@ -2,7 +2,7 @@
 
 Scheduled is the one booking authority for each Central company. This document describes the
 PostgreSQL-native core in `core/app/Booking/Native/`. It replaces the Cleanto sidecar for new work
-(#46); the HTTP routes and admin screens move onto it in later changes.
+(#46). Owners reach it through the JSON API below; the public website and admin screens move onto it next.
 
 ## Data
 
@@ -56,6 +56,33 @@ when the same idempotency key and the same details were sent before.
   different details is refused with `idempotency_conflict`.
 - An expired or used hold is refused with `hold_invalid` and stops blocking its slot when it expires.
 
+## Owner HTTP API (`/user/bookings`)
+
+JSON in and out. The routes sit behind `auth`, `userstatus` and `central.session:bookings:read`. The company is
+the `organisation_id` of the session that Titan Central opened; a session opened by local login gets
+`403 {"error":"central_session_required"}`. Writes are limited to 60 a minute and leave an audit line
+(`native_booking.*`) with the company and user.
+
+| Method and path | Does |
+| --- | --- |
+| `GET /user/bookings/catalogue` | locations, services, staff with their services and weekly hours |
+| `POST /user/bookings/locations` | `{name, timezone}` |
+| `POST /user/bookings/services` | `{location_id, name, duration_minutes, slot_interval_minutes?, buffer_before_minutes?, buffer_after_minutes?, min_notice_minutes?, capacity?, price_cents?, currency?}` |
+| `POST /user/bookings/services/{id}/archive` | stop offering a service; its bookings stay |
+| `POST /user/bookings/staff` | `{display_name, central_user_id?}` |
+| `POST /user/bookings/staff/{id}/services` | `{service_ids: [...]}`, replaces the list |
+| `POST /user/bookings/staff/{id}/hours` | `{location_id, hours: [{iso_weekday, opens: "HH:MM", closes: "HH:MM"}]}`, replaces that location's hours |
+| `POST /user/bookings/staff/{id}/time-off` | `{starts_at, ends_at, reason?}` |
+| `POST /user/bookings/staff/{id}/archive` | stop offering a staff member |
+| `GET /user/bookings/availability?service_id=&date=&staff_id=` | free slots |
+| `GET /user/bookings?from=&to=&status=` | bookings starting on those local dates (31 days at most) |
+| `POST /user/bookings/holds` | hold a slot |
+| `POST /user/bookings` | commit (201, or 200 when replayed) |
+| `GET /user/bookings/{id}` | one booking |
+| `POST /user/bookings/{id}/cancel` | `{version}` |
+
+Errors map to HTTP status: `invalid_request` 422, `not_found` 404, and the rest 409.
+
 ### Errors (`App\Booking\Native\BookingError::$reason`)
 
 `invalid_request`, `not_found`, `slot_unavailable`, `idempotency_conflict`, `hold_invalid`,
@@ -67,3 +94,4 @@ when the same idempotency key and the same details were sent before.
   daylight-saving days in Melbourne, company isolation under row level security and an eight-process
   race for one slot.
 - `tests/native_booking_slot_planner_test.php` (CI job `test`): slot arithmetic without a database.
+- `integration/tests/pgsql_owner_booking_api.php` (CI job `postgres-install`): the owner API through the real HTTP stack, with Central sessions, local-login refusal, another company, revocation and audit lines.

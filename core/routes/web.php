@@ -358,6 +358,26 @@ Route::group(['prefix' => 'user', 'middleware' => ['auth', 'userstatus', 'setlan
   Route::post('/booking/manage','User\BookingOwnerController@create')->middleware('central.session:bookings:read')->name('user.booking.manage.create');
   Route::post('/booking/manage/{id}/cancel','User\BookingOwnerController@cancel')->where('id','[0-9]+')->middleware('central.session:bookings:read')->name('user.booking.manage.cancel');
   Route::post('/booking/manage/{id}/reschedule','User\BookingOwnerController@reschedule')->where('id','[0-9]+')->middleware('central.session:bookings:read')->name('user.booking.manage.reschedule');
+  // Native booking core on PostgreSQL (#46, #58). JSON only; the company comes from the Central session.
+  Route::group(['prefix' => 'bookings', 'middleware' => ['central.session:bookings:read']], function () {
+    Route::get('/catalogue', 'User\NativeBookingController@catalogue')->name('user.bookings.catalogue');
+    Route::get('/availability', 'User\NativeBookingController@availability')->name('user.bookings.availability');
+    Route::get('/', 'User\NativeBookingController@index')->name('user.bookings.index');
+    Route::group(['middleware' => ['throttle:60,1']], function () {
+      Route::post('/locations', 'User\NativeBookingController@createLocation')->name('user.bookings.locations.store');
+      Route::post('/services', 'User\NativeBookingController@createService')->name('user.bookings.services.store');
+      Route::post('/services/{id}/archive', 'User\NativeBookingController@archiveService')->where('id', '[0-9]+')->name('user.bookings.services.archive');
+      Route::post('/staff', 'User\NativeBookingController@createStaff')->name('user.bookings.staff.store');
+      Route::post('/staff/{id}/services', 'User\NativeBookingController@staffServices')->where('id', '[0-9]+')->name('user.bookings.staff.services');
+      Route::post('/staff/{id}/hours', 'User\NativeBookingController@staffHours')->where('id', '[0-9]+')->name('user.bookings.staff.hours');
+      Route::post('/staff/{id}/time-off', 'User\NativeBookingController@staffTimeOff')->where('id', '[0-9]+')->name('user.bookings.staff.time-off');
+      Route::post('/staff/{id}/archive', 'User\NativeBookingController@archiveStaff')->where('id', '[0-9]+')->name('user.bookings.staff.archive');
+      Route::post('/holds', 'User\NativeBookingController@hold')->name('user.bookings.holds.store');
+      Route::post('/', 'User\NativeBookingController@commit')->name('user.bookings.store');
+      Route::post('/{id}/cancel', 'User\NativeBookingController@cancel')->where('id', '[0-9a-f-]{36}')->name('user.bookings.cancel');
+    });
+    Route::get('/{id}', 'User\NativeBookingController@show')->where('id', '[0-9a-f-]{36}')->name('user.bookings.show');
+  });
   // Summernote image upload
   Route::post('/summernote/upload', 'User\SummernoteController@upload')->name('user.summernote.upload');
 
