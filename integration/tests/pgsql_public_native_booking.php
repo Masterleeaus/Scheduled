@@ -211,6 +211,17 @@ try {
     $catB = $body($send('GET', $hostB, '/titan-booking/v2/catalogue'));
     $check(($catB['services'][0]['name'] ?? '') === 'Carpet steam', "Bravo's website shows Bravo's service");
 
+    // ---- the website page itself ----
+    $vertical = App\Services\Sites\BusinessVerticals::all();
+    $vrow = reset($vertical);
+    $template = (string) $vrow['recommended_template'];
+    $doc = App\Services\Sites\SiteOnboarding::build($template, ['business_name' => 'Alpha Clean', 'vertical_key' => $vrow['key'], 'tone' => 'friendly', 'generation_mode' => 'manual']);
+    $db->table('titan_sites')->where('id', $sA)->update(['template_key' => $template, 'published_document' => App\Services\Sites\SiteDocument::encode($doc), 'published' => true]);
+    $page = $send('GET', $hostA, "/sites/$lang/alpha-$tag");
+    $html = (string) $page->getContent();
+    $check($page->getStatusCode() === 200 && str_contains($html, 'data-native-booking-widget') && str_contains($html, 'titan-native-booking.js'), "Alpha's website page shows the native booking form (got ".$page->getStatusCode().')');
+    $check(!str_contains($html, 'data-titan-booking-widget'), 'the old sidecar booking form is not shown beside it');
+
     $date = date('Y-m-d', strtotime('next tuesday', strtotime('+14 days')));
     $res = $send('GET', $hostA, "/titan-booking/v2/availability?service_id=$svcA&date=$date");
     $slots = $body($res)['slots'] ?? [];
@@ -251,6 +262,7 @@ try {
     $check($db->table('booking_native_sites')->where('site_id', $sA)->value('enabled') == false, 'unlinking the company switches the site off');
     $res = $send('GET', $hostA, '/titan-booking/v2/catalogue');
     $check($res->getStatusCode() === 404, 'an unlinked business stops taking public bookings');
+    $check(!str_contains((string) $send('GET', $hostA, "/sites/$lang/alpha-$tag")->getContent(), 'data-native-booking-widget'), 'once unlinked, the website page no longer shows the native booking form');
 
     // ---- audit ----
     $log = (string) @file_get_contents($storage.'/logs/laravel.log');
