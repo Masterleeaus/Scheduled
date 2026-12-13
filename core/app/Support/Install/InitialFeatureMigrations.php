@@ -36,6 +36,8 @@ final class InitialFeatureMigrations
         '2026_11_15_000002_create_booking_event_outbox_tables',
         '2026_11_15_000003_create_central_user_links',
         '2026_11_15_000004_scope_central_user_links_to_organisation',
+        '2026_12_13_000001_add_legacy_dump_columns',
+        '2026_12_13_000002_convert_pgsql_binary_html_to_text',
     ];
 
     /** Tables created by the required migrations; verify every one after import. */

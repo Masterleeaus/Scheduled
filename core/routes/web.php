@@ -507,8 +507,6 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth:admin', 'checkstatus',
     Route::post('/sections/update', 'Admin\BasicController@updatesections')->name('admin.sections.update');
 
     // Admin Offer Banner Routes
-    Route::get('/announcement', 'Admin\BasicController@announcement')->name('admin.announcement');
-    Route::post('/announcement/{langid}/update', 'Admin\BasicController@updateannouncement')->name('admin.announcement.update');
 
 
     // Admin Section Customization Routes
@@ -549,8 +547,6 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth:admin', 'checkstatus',
     Route::get('/language/{id}/edit', 'Admin\LanguageController@edit')->name('admin.language.edit');
     Route::get('/language/{id}/edit/keyword', 'Admin\LanguageController@editKeyword')->name('admin.language.editKeyword');
     Route::post('/language/store', 'Admin\LanguageController@store')->name('admin.language.store');
-    Route::post('/language/upload', 'Admin\LanguageController@upload')->name('admin.language.upload');
-    Route::post('/language/{id}/uploadUpdate', 'Admin\LanguageController@uploadUpdate')->name('admin.language.uploadUpdate');
     Route::post('/language/{id}/default', 'Admin\LanguageController@default')->name('admin.language.default');
     Route::post('/language/{id}/delete', 'Admin\LanguageController@delete')->name('admin.language.delete');
     Route::post('/language/update', 'Admin\LanguageController@update')->name('admin.language.update');
@@ -596,8 +592,6 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth:admin', 'checkstatus',
 
 
         // Admin Hero Section (Parallax Version) Routes
-        Route::get('/herosection/parallax', 'Admin\HerosectionController@parallax')->name('admin.herosection.parallax');
-        Route::post('/herosection/parallax/update', 'Admin\HerosectionController@parallaxupdate')->name('admin.herosection.parallax.update');
 
 
         // Admin Feature Routes
@@ -643,7 +637,6 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth:admin', 'checkstatus',
 
         // Admin Testimonial Routes
         Route::get('/testimonials', 'Admin\TestimonialController@index')->name('admin.testimonial.index');
-        Route::get('/testimonial/create', 'Admin\TestimonialController@create')->name('admin.testimonial.create');
         Route::post('/testimonial/store', 'Admin\TestimonialController@store')->name('admin.testimonial.store');
         Route::get('/testimonial/{id}/edit', 'Admin\TestimonialController@edit')->name('admin.testimonial.edit');
         Route::post('/testimonial/update', 'Admin\TestimonialController@update')->name('admin.testimonial.update');
@@ -685,7 +678,6 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth:admin', 'checkstatus',
 
         // Admin Ulink Routes
         Route::get('/ulinks', 'Admin\UlinkController@index')->name('admin.ulink.index');
-        Route::get('/ulink/create', 'Admin\UlinkController@create')->name('admin.ulink.create');
         Route::post('/ulink/store', 'Admin\UlinkController@store')->name('admin.ulink.store');
         Route::get('/ulink/{id}/edit', 'Admin\UlinkController@edit')->name('admin.ulink.edit');
         Route::post('/ulink/update', 'Admin\UlinkController@update')->name('admin.ulink.update');
@@ -725,7 +717,6 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth:admin', 'checkstatus',
         Route::post('/portfolio/store', 'Admin\PortfolioController@store')->name('admin.portfolio.store');
         Route::get('/portfolio/{id}/edit', 'Admin\PortfolioController@edit')->name('admin.portfolio.edit');
         Route::get('/portfolio/{id}/images', 'Admin\PortfolioController@images')->name('admin.portfolio.images');
-        Route::post('/portfolio/sliderupdate', 'Admin\PortfolioController@sliderupdate')->name('admin.portfolio.sliderupdate');
         Route::post('/portfolio/update', 'Admin\PortfolioController@update')->name('admin.portfolio.update');
         Route::post('/portfolio/delete', 'Admin\PortfolioController@delete')->name('admin.portfolio.delete');
         Route::post('/portfolio/bulk-delete', 'Admin\PortfolioController@bulkDelete')->name('admin.portfolio.bulk.delete');
@@ -793,7 +784,6 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth:admin', 'checkstatus',
 
         // Admin FAQ Routes
         Route::get('/faqs', 'Admin\FaqController@index')->name('admin.faq.index');
-        Route::get('/faq/create', 'Admin\FaqController@create')->name('admin.faq.create');
         Route::get('/faq/{langId}/get_categories', 'Admin\FaqController@getCategories');
         Route::post('/faq/store', 'Admin\FaqController@store')->name('admin.faq.store');
         Route::get('/faq/{id}/edit', 'Admin\FaqController@edit')->name('admin.faq.edit');
@@ -969,7 +959,6 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth:admin', 'checkstatus',
         Route::get('product/{id}/getcategory', 'Admin\ProductController@getCategory')->name('admin.product.getcategory');
         Route::post('/product/delete', 'Admin\ProductController@delete')->name('admin.product.delete');
         Route::post('/product/bulk-delete', 'Admin\ProductController@bulkDelete')->name('admin.product.bulk.delete');
-        Route::post('/product/sliderupdate', 'Admin\ProductController@sliderupdate')->name('admin.product.sliderupdate');
         Route::post('/product/{id}/uploadUpdate', 'Admin\ProductController@uploadUpdate')->name('admin.product.uploadUpdate');
         Route::post('/product/update', 'Admin\ProductController@update')->name('admin.product.update');
         Route::get('/product/{id}/images', 'Admin\ProductController@images')->name('admin.product.images');
@@ -1042,7 +1031,6 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth:admin', 'checkstatus',
         Route::post('/donation/store', 'Admin\DonationController@store')->name('admin.donation.store');
         Route::get('/donation/{id}/edit', 'Admin\DonationController@edit')->name('admin.donation.edit');
         Route::post('/donation/update', 'Admin\DonationController@update')->name('admin.donation.update');
-        Route::post('/donation/{id}/uploadUpdate', 'Admin\DonationController@uploadUpdate')->name('admin.donation.uploadUpdate');
         Route::post('/donation/delete', 'Admin\DonationController@delete')->name('admin.donation.delete');
         Route::post('/donation/bulk-delete', 'Admin\DonationController@bulkDelete')->name('admin.donation.bulk.delete');
         Route::get('/donations/payment-log', 'Admin\DonationController@paymentLog')->name('admin.donation.payment.log');
@@ -1143,7 +1131,6 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth:admin', 'checkstatus',
         Route::post('/rss-posts/bulk/delete', 'Admin\RssFeedsController@bulkDelete')->name('admin.rss.bulk.delete');
 
         Route::get('rss-feed/update/{id}', 'Admin\RssFeedsController@feedUpdate')->name('admin.rss.feedUpdate');
-        Route::get('rss-feed/cronJobUpdate', 'Admin\RssFeedsController@cronJobUpdate')->name('rss.cronJobUpdate');
     });
 
 
@@ -1239,7 +1226,6 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth:admin', 'checkstatus',
 
         // Admin Subscription Routes
         Route::get('/subscriptions', 'Admin\SubscriptionController@subscriptions')->name('admin.subscriptions');
-        Route::get('/subscription/requests', 'Admin\SubscriptionController@requests')->name('admin.requests.subscriptions');
         Route::post('/subscription/mail', 'Admin\SubscriptionController@mail')->name('admin.subscription.mail');
         Route::post('/package/subscription/delete', 'Admin\SubscriptionController@subDelete')->name('admin.package.subDelete');
         Route::post('/package/subscription/status', 'Admin\SubscriptionController@status')->name('admin.subscription.status');
