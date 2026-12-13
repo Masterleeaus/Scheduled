@@ -38,4 +38,16 @@ foreach ([0, -1, '1.2', 'x@y.test', [], false] as $invalid) {
     $resolver = new DatabaseCentralUserLinkResolver(static fn () => $invalid);
     $check($resolver->localUserId('issuer', 'subject', '0f8fad5b-d9cb-469f-a165-70867728950e') === null, 'nonpositive or malformed local id denied');
 }
+
+// Companies a person is linked in: only approved stored UUIDs, lower case, each once. Used to decide one company
+// or Central's list; never a choice by itself.
+$listCalls = [];
+$lister = new DatabaseCentralUserLinkResolver(null, static function (string $issuerDigest, string $subjectDigest) use (&$listCalls): array {
+    $listCalls[] = [$issuerDigest, $subjectDigest];
+    return ['0F8FAD5B-D9CB-469F-A165-70867728950E', '0f8fad5b-d9cb-469f-a165-70867728950e', 'company-name', null, '7c9e6679-7425-40de-944b-e07fc1f90ae7'];
+});
+$check($lister->organisationIds('https://auth.example.test/oidc', 'subject-1') === ['0f8fad5b-d9cb-469f-a165-70867728950e', '7c9e6679-7425-40de-944b-e07fc1f90ae7'], 'linked companies listed once, lower case, malformed dropped');
+$check($listCalls === [[hash('sha256', 'https://auth.example.test/oidc'), hash('sha256', 'subject-1')]], 'company list keyed by verified issuer and subject digests');
+$check($lister->organisationIds('', 'subject-1') === [] && count($listCalls) === 1, 'empty issuer lists no company and never reaches storage');
+$check((new DatabaseCentralUserLinkResolver(null, static fn () => null))->organisationIds('i', 's') === [], 'unreadable list gives no company');
 echo "{$checks}/{$checks} Central approved account-link checks passed".PHP_EOL;

@@ -66,6 +66,7 @@ class Kernel extends HttpKernel
         'setlang' => \App\Http\Middleware\SetLangMiddleware::class,
         'checkstatus' => \App\Http\Middleware\CheckStatus::class,
         'userstatus' => \App\Http\Middleware\UserStatus::class,
+        'central.session' => \App\Http\Middleware\CentralSession::class,
         'setLfmPath' => \App\Http\Middleware\SetLfmPath::class,
     ];
 

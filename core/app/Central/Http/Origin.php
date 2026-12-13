@@ -30,7 +30,7 @@ final class Origin
     public static function assertSame(string $url, string $origin, bool $allowInsecureLocalhost): void
     {
         if (self::of($url, $allowInsecureLocalhost) !== $origin) {
-            throw new CentralException('origin_mismatch', 'A Central endpoint is on a different origin than CENTRAL_ORIGIN.');
+            throw new CentralException('origin_mismatch', 'A Central endpoint is on a different origin than the configured one.');
         }
     }
 }

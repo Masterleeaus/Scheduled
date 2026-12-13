@@ -6,14 +6,15 @@ namespace App\Central\Service;
 use App\Central\CentralException;
 use App\Central\Http\HttpTransport;
 use App\Central\Http\Origin;
-use App\Central\Oidc\OidcDiscovery;
 
 /**
  * Client-credentials token for Scheduled's own calls to Central. Tokens are cached in memory and refreshed
  * before expiry. Token contents, the client secret and response bodies are never logged or put in messages.
  *
- * Central verifies the token signature, audience and expiry on every call. This client also refuses a token
- * whose audience is not Scheduled's, so a wrong token is caught before it is used.
+ * The token comes from Logto's token endpoint (TITAN_SERVICE_TOKEN_URL), asked for with `resource` (Logto takes
+ * `resource`, not `audience`) set to urn:titan-central:product:scheduled and the `service:call` scope that Central's
+ * setup tool grants. Central verifies the token signature, audience and expiry on every call. This client also
+ * refuses a token whose audience is not Scheduled's, so a wrong token is caught before it is used.
  */
 final class ServiceTokenClient
 {
@@ -31,14 +32,16 @@ final class ServiceTokenClient
     /** @param null|\Closure():int $clock */
     public function __construct(
         private readonly HttpTransport $http,
-        private readonly OidcDiscovery $discovery,
+        private readonly string $tokenUrl,
         private readonly string $origin,
         private readonly string $clientId,
         private readonly string $clientSecret,
         private readonly string $audience,
         private readonly bool $allowInsecureLocalhost = false,
         private readonly ?\Closure $clock = null,
+        private readonly string $scope = 'service:call',
     ) {
+        Origin::of($tokenUrl, $allowInsecureLocalhost);
     }
 
     public function accessToken(): string
@@ -48,9 +51,9 @@ final class ServiceTokenClient
             return $this->cached['token'];
         }
         $response = $this->http->postForm(
-            $this->discovery->tokenEndpoint(),
-            ['grant_type' => 'client_credentials', 'audience' => $this->audience],
-            ['Authorization: Basic '.base64_encode($this->clientId.':'.$this->clientSecret)],
+            $this->tokenUrl,
+            ['grant_type' => 'client_credentials', 'resource' => $this->audience, 'scope' => $this->scope],
+            ['Authorization: Basic '.base64_encode(rawurlencode($this->clientId).':'.rawurlencode($this->clientSecret))],
         );
         if ($response['status'] !== 200 || !is_array($response['json'])) {
             throw new CentralException('token_failed', 'Central did not issue a service token.');
@@ -67,7 +70,7 @@ final class ServiceTokenClient
     }
 
     /**
-     * Authenticated GET to a Central URL on CENTRAL_ORIGIN. The query must not carry tenant or cohort fields.
+     * Authenticated GET to a Central URL on TITAN_CENTRAL_ORIGIN. The query must not carry tenant or cohort fields.
      *
      * @return array<mixed>
      */
@@ -108,9 +111,9 @@ final class ServiceTokenClient
     /**
      * Refuses a token that is not a JWT for this audience, or is already expired. The payload is decoded but not
      * signature-checked here: Central verifies the signature. An opaque token is refused, because its audience
-     * cannot be checked.
+     * cannot be checked. Returns the token's exp.
      */
-    public static function assertAudience(string $jwt, string $audience, int $now): void
+    public static function assertAudience(string $jwt, string $audience, int $now): int
     {
         $parts = explode('.', $jwt);
         if (count($parts) !== 3) {
@@ -128,6 +131,8 @@ final class ServiceTokenClient
         if (!isset($payload['exp']) || !is_int($payload['exp']) || $payload['exp'] <= $now) {
             throw new CentralException('token_expired', 'Service token is expired.');
         }
+
+        return $payload['exp'];
     }
 
     private function now(): int

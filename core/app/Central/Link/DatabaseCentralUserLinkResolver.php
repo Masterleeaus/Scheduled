@@ -14,13 +14,54 @@ use Illuminate\Support\Facades\DB;
  */
 final class DatabaseCentralUserLinkResolver implements CentralUserLinkResolver
 {
+    /** At most this many companies are read for one person; more than one already means Central's list. */
+    private const MAX_ORGANISATIONS = 50;
+
     /** @var null|\Closure(string,string,string):mixed */
     private readonly ?\Closure $lookup;
 
-    /** @param null|\Closure(string,string,string):mixed $lookup Test seam only. */
-    public function __construct(?\Closure $lookup = null)
+    /** @var null|\Closure(string,string):mixed */
+    private readonly ?\Closure $listLookup;
+
+    /**
+     * @param null|\Closure(string,string,string):mixed $lookup Test seam only.
+     * @param null|\Closure(string,string):mixed $listLookup Test seam only.
+     */
+    public function __construct(?\Closure $lookup = null, ?\Closure $listLookup = null)
     {
         $this->lookup = $lookup;
+        $this->listLookup = $listLookup;
+    }
+
+    public function organisationIds(string $issuer, string $subject): array
+    {
+        if ($issuer === '' || $subject === '' || strlen($issuer) > 2048 || strlen($subject) > 2048) {
+            return [];
+        }
+        $issuerDigest = hash('sha256', $issuer);
+        $subjectDigest = hash('sha256', $subject);
+        $rows = $this->listLookup !== null
+            ? ($this->listLookup)($issuerDigest, $subjectDigest)
+            : DB::table('central_user_links')
+                ->where('issuer_sha256', $issuerDigest)
+                ->where('subject_sha256', $subjectDigest)
+                ->whereNull('revoked_at')
+                ->whereNotNull('central_organisation_id')
+                ->limit(self::MAX_ORGANISATIONS)
+                ->pluck('central_organisation_id')
+                ->all();
+        if (!is_iterable($rows)) {
+            return [];
+        }
+        $ids = [];
+        foreach ($rows as $id) {
+            // A malformed stored value is never offered as a company.
+            if (self::isOrganisationUuid($id)) {
+                $ids[strtolower($id)] = true;
+            }
+        }
+
+        return array_keys($ids);
     }
 
     public function localUserId(string $issuer, string $subject, string $organisationId): ?int
