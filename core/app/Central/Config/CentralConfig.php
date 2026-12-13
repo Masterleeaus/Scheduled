@@ -23,6 +23,8 @@ final class CentralConfig
     public const CALLBACK_PATH = '/auth/titan/scheduled/callback';
     /** Central's sign-in start. With several companies Central shows its company list there (owner decision 2026-12-13). */
     public const COMPANY_LIST_PATH = '/auth/central/start';
+    /** Scheduled's sign-in start: where Central hands the person back with the chosen company (Central oidcStartPath). */
+    public const START_PATH = '/auth/titan/scheduled/start';
     /** Scopes Central's setup tool writes. openid is required; profile and email are what every app asks for. */
     public const DEFAULT_SCOPES = 'openid profile email';
     /** Scopes Scheduled may ask Logto for. Organisation scopes are left out: the company comes from Central. */
@@ -49,6 +51,40 @@ final class CentralConfig
     public function companyListUrl(): string
     {
         return $this->centralOrigin().self::COMPANY_LIST_PATH;
+    }
+
+    /**
+     * Key for Central's company hand-back (TITAN_CENTRAL_HANDBACK_SECRET, written by Central's setup tool): 64 hex
+     * characters, used as 32 bytes. Null while unset, which keeps the hand-back off.
+     */
+    public function companyHandbackSecret(): ?string
+    {
+        $value = $this->optional('TITAN_CENTRAL_HANDBACK_SECRET');
+        if ($value !== null && preg_match('/\A[0-9a-fA-F]{64}\z/', $value) !== 1) {
+            throw new CentralException('config_invalid', 'TITAN_CENTRAL_HANDBACK_SECRET must be 64 hex characters.');
+        }
+
+        return $value === null ? null : strtolower($value);
+    }
+
+    /** Where Central hands the person back: Scheduled's origin (from the callback) plus /auth/titan/scheduled/start. */
+    public function companyHandbackReturnUrl(): string
+    {
+        return Origin::of($this->oidcRedirectUri(), $this->allowInsecureLocalhost()).self::START_PATH;
+    }
+
+    /**
+     * Scheduled's product id, the aud of Central's company hand-back. Fixed by the owner's decision; when the setup
+     * tool's TITAN_PRODUCT_ID is present it must agree.
+     */
+    public function productId(): string
+    {
+        $value = $this->optional('TITAN_PRODUCT_ID');
+        if ($value !== null && $value !== self::SCHEDULED_PRODUCT_ID) {
+            throw new CentralException('config_invalid', 'TITAN_PRODUCT_ID must be '.self::SCHEDULED_PRODUCT_ID.'.');
+        }
+
+        return self::SCHEDULED_PRODUCT_ID;
     }
 
     /** Access check endpoint on Central (GET /v1/access/check). */

@@ -29,6 +29,8 @@ use App\Central\Events\EventConsumer;
 use App\Central\Events\InMemoryProcessedEventStore;
 use App\Central\Events\SignedEventVerifier;
 use App\Central\Flags\FlagReader;
+use App\Central\Handback\CompanyChoice;
+use App\Central\Handback\CompanyHandback;
 use App\Central\Http\HttpTransport;
 use App\Central\Link\NoExistingLinkResolver;
 use App\Central\Oidc\CentralSignIn;
@@ -565,8 +567,8 @@ $signOutStart = (int) strpos($controller, 'private function logtoSignOutUrl(');
 $signOutBody = substr($controller, $signOutStart, (int) strpos($controller, 'private function stringInput(') - $signOutStart);
 check(str_contains($signOutBody, 'catch (\\Throwable') && str_contains($signOutBody, 'oidcPostLogoutRedirectUri()') && str_contains($signOutBody, "'client_id'"), 'wiring: Logto sign-out uses the registered post-logout address and never throws');
 $callbackBody = $methodBody($controller, 'callback');
-check(str_contains($callbackBody, 'SessionStart::CHOOSE_COMPANY') && str_contains($callbackBody, 'redirect()->away((string) $start->redirectUrl)'), "wiring: several companies are sent to Central's list");
-check(strpos($callbackBody, '->start($verified)') < strpos($callbackBody, "Auth::guard('web')->login(\$user)") && str_contains($callbackBody, 'SessionStart::SIGNED_IN'), 'wiring: login happens only after Central allowed session:open');
+check(str_contains($callbackBody, 'SessionStart::CHOOSE_COMPANY') && str_contains($callbackBody, '$this->toCompanyList($config, (string) $start->redirectUrl)'), "wiring: several companies are sent to Central's list");
+check(strpos($callbackBody, '->start($verified, $choice)') < strpos($callbackBody, "Auth::guard('web')->login(\$user)") && str_contains($callbackBody, 'SessionStart::SIGNED_IN'), 'wiring: login happens only after Central allowed session:open');
 check(!str_contains($callbackBody, "query('organisation") && !str_contains($callbackBody, "input('organisation"), 'wiring: no company taken from the request');
 // --- Access check client (Central GET /v1/access/check) ---------------------
 $orgA = '0f8fad5b-d9cb-469f-a165-70867728950e';
@@ -671,6 +673,118 @@ $start = $starterFor([$orgA => 42], [['status' => 401, 'json' => null]])->start(
 check($start->kind === SessionStart::REAUTHENTICATE, 'starter: 401 from Central means sign in again');
 $start = $starterFor([$orgA => 42], [['status' => 400, 'json' => ['error' => 'invalid_parameters']]])->start($verifiedUser);
 check($start->kind === SessionStart::UNAVAILABLE, 'starter: Central not yet accepting scheduled (400) fails closed');
+
+// --- Company hand-back from Central's company list --------------------------
+// Contract: Central docs/CONNECT_YOUR_APPS.md "Coming back from Central's company list"; reference signer
+// signCompanyChoice in Central apps/control-api/src/company-handback.mjs. Test key only, never a real one.
+$hbSecret = '00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff';
+$hbState = 'stateNonce_0123456789abcdef';
+$hbNow = 1_800_000_100;
+$hbFor = fn (?int $now = null) => new CompanyHandback($hbSecret, 'https://titanzero.pro', 'scheduled', 'https://app.scheduledat.work/auth/titan/scheduled/start', fn () => $now ?? $hbNow);
+$hb = $hbFor();
+// Produced by Central's own signCompanyChoice (Node), so Scheduled's verifier is checked against the reference.
+$referenceToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL3RpdGFuemVyby5wcm8iLCJhdWQiOiJzY2hlZHVsZWQiLCJzdWIiOiJ1c2VyLTEiLCJvcmdhbmlzYXRpb25faWQiOiI3YzllNjY3OS03NDI1LTQwZGUtOTQ0Yi1lMDdmYzFmOTBhZTciLCJwdXJwb3NlIjoiY29tcGFueV9jaG9pY2UiLCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgwMDAwMDMwMCwianRpIjoiZml4ZWQtanRpLTEiLCJzdGF0ZSI6InN0YXRlTm9uY2VfMDEyMzQ1Njc4OWFiY2RlZiJ9.sC7Mz_5tu6jCnALKoyvBO6AM40mYlPNvqSiSmp5yc5s';
+$b64url = static fn (string $v): string => rtrim(strtr(base64_encode($v), '+/', '-_'), '=');
+/** Same layout as Central's signCompanyChoice; overrides change one claim, header or the key. */
+$hbSign = function (array $over = [], array $header = ['alg' => 'HS256', 'typ' => 'JWT'], ?string $secret = null) use ($hbSecret, $hbState, $orgB, $b64url): string {
+    $claims = array_merge(['iss' => 'https://titanzero.pro', 'aud' => 'scheduled', 'sub' => 'user-1', 'organisation_id' => $orgB,
+        'purpose' => 'company_choice', 'iat' => 1_800_000_000, 'exp' => 1_800_000_300, 'jti' => 'jti-1', 'state' => $hbState], $over);
+    $claims = array_filter($claims, static fn ($v) => $v !== null);
+    $input = $b64url(json_encode($header)).'.'.$b64url(json_encode($claims));
+
+    return $input.'.'.$b64url(hash_hmac('sha256', $input, (string) hex2bin($secret ?? $hbSecret), true));
+};
+
+$choice = $hb->verify($referenceToken, $hbState);
+check($choice instanceof CompanyChoice && $choice->subject === 'user-1' && $choice->organisationId === $orgB, "handback: Central's reference token verifies");
+check($hb->verify($hbSign(), $hbState)?->organisationId === $orgB, 'handback: a token signed the same way in PHP verifies');
+check($hb->verify($hbSign(['organisation_id' => strtoupper($orgB)]), $hbState)?->organisationId === $orgB, 'handback: the company id is compared in lower case');
+
+$refused = [
+    'bad signature' => [substr($referenceToken, 0, -2).(str_ends_with($referenceToken, 'AA') ? 'BB' : 'AA'), $hbState],
+    'other key' => [$hbSign([], ['alg' => 'HS256', 'typ' => 'JWT'], str_repeat('ab', 32)), $hbState],
+    'wrong aud' => [$hbSign(['aud' => 'sorted']), $hbState],
+    'aud as a list' => [$hbSign(['aud' => ['scheduled']]), $hbState],
+    'wrong iss' => [$hbSign(['iss' => 'https://evil.example']), $hbState],
+    'wrong purpose' => [$hbSign(['purpose' => 'sign_in']), $hbState],
+    'expired' => [$hbSign(['iat' => $hbNow - 400, 'exp' => $hbNow - CompanyHandback::CLOCK_SKEW_SECONDS - 1]), $hbState],
+    'issued in the future' => [$hbSign(['iat' => $hbNow + 120, 'exp' => $hbNow + 420]), $hbState],
+    'no exp' => [$hbSign(['exp' => null]), $hbState],
+    'wrong state' => [$hbSign(), 'anotherNonce_0123456789abcdef'],
+    'no state in the token' => [$hbSign(['state' => null]), $hbState],
+    'missing cookie' => [$hbSign(), null],
+    'cookie not a string' => [$hbSign(), ['x']],
+    'alg none' => [$hbSign([], ['alg' => 'none', 'typ' => 'JWT']), $hbState],
+    'alg HS512 header' => [$hbSign([], ['alg' => 'HS512', 'typ' => 'JWT']), $hbState],
+    'bad company id' => [$hbSign(['organisation_id' => 'not-a-uuid']), $hbState],
+    'empty subject' => [$hbSign(['sub' => '']), $hbState],
+    'not a token' => ['abc', $hbState],
+    'token not a string' => [['a.b.c'], $hbState],
+    'oversized token' => [str_repeat('a', 4097).'.b.c', $hbState],
+];
+foreach ($refused as $label => [$token, $state]) {
+    check($hb->verify($token, $state) === null, "handback: {$label} is refused");
+}
+check($hbFor($hbNow + 300 + CompanyHandback::CLOCK_SKEW_SECONDS - 1)->verify($hbSign(['iat' => $hbNow, 'exp' => $hbNow + 300]), $hbState) !== null, 'handback: a few seconds of clock skew on exp is tolerated');
+
+// Sending: Central's list with Scheduled's exact start address as return_to and the state nonce.
+$listUrl = $hb->companyListUrl('https://titanzero.pro/auth/central/start', $hbState);
+parse_str((string) parse_url($listUrl, PHP_URL_QUERY), $listQuery);
+check(str_starts_with($listUrl, 'https://titanzero.pro/auth/central/start?') && $listQuery === ['return_to' => 'https://app.scheduledat.work/auth/titan/scheduled/start', 'state' => $hbState], "handback: company list asked to hand back to Scheduled's start with the state");
+$fresh = CompanyHandback::newState();
+check(preg_match('/\A[A-Za-z0-9_-]{16,128}\z/', $fresh) === 1 && $fresh !== CompanyHandback::newState(), "handback: state nonces are random and fit Central's state rule");
+check(reasonOf(fn () => $hb->companyListUrl('https://titanzero.pro/auth/central/start', 'short')) === 'invalid_state', 'handback: a malformed state is never sent');
+
+// Settings: off unless the key is set; the key is 64 hex characters; aud and return_to come from Scheduled's own settings.
+check(CompanyHandback::fromConfig($cfgOk) === null, 'handback: off while TITAN_CENTRAL_HANDBACK_SECRET is unset');
+check(CompanyHandback::fromConfig($cfgWith(['TITAN_CENTRAL_HANDBACK_SECRET' => ''])) === null, 'handback: off while TITAN_CENTRAL_HANDBACK_SECRET is empty');
+check(reasonOf(fn () => CompanyHandback::fromConfig($cfgWith(['TITAN_CENTRAL_HANDBACK_SECRET' => 'abc']))) === 'config_invalid', 'handback: a key that is not 64 hex characters is refused');
+check(reasonOf(fn () => $cfgWith(['TITAN_PRODUCT_ID' => 'sorted'])->productId()) === 'config_invalid' && $cfgWith(['TITAN_PRODUCT_ID' => 'scheduled'])->productId() === 'scheduled', 'handback: TITAN_PRODUCT_ID must be scheduled when present');
+$hbFromConfig = CompanyHandback::fromConfig($cfgWith(['TITAN_CENTRAL_HANDBACK_SECRET' => strtoupper($hbSecret)]));
+check($hbFromConfig !== null && $cfgOk->companyHandbackReturnUrl() === 'https://app.scheduledat.work/auth/titan/scheduled/start'
+    && $hbFromConfig->verify($hbSign(['iat' => time(), 'exp' => time() + 300]), $hbState)?->organisationId === $orgB, 'handback: settings build the verifier for Central origin, product scheduled and the start address');
+
+// Session copy: only what toSession() wrote is read back.
+check(CompanyChoice::fromSession($choice->toSession())?->organisationId === $orgB, 'handback: the choice survives the session for this sign-in');
+foreach (['missing' => null, 'string' => 'x', 'bad id' => ['subject' => 'user-1', 'organisation_id' => 'x'], 'no subject' => ['subject' => '', 'organisation_id' => $orgB]] as $label => $stored) {
+    check(CompanyChoice::fromSession($stored) === null, "handback: a stored choice that is {$label} is ignored");
+}
+
+// Use at the callback: same person, linked company, and Central's access check still decides.
+$start = $starterFor([$orgA => 42, $orgB => 43], [$allow, $allow])->start($verifiedUser, $choice);
+parse_str((string) parse_url($starterHttp->calls[0][1] ?? '', PHP_URL_QUERY), $hbQ);
+check($start->kind === SessionStart::SIGNED_IN && $start->localUserId === 43 && $start->session['organisation_id'] === $orgB
+    && ($hbQ['organisation_id'] ?? '') === $orgB && ($hbQ['action'] ?? '') === 'session:open', 'handback: a valid choice signs in to the chosen linked company after the access check');
+$start = $starterFor([$orgA => 42, $orgB => 43], [$deny])->start($verifiedUser, $choice);
+check($start->kind === SessionStart::DENIED && count($starterHttp->calls) === 1, 'handback: the access check still refuses a chosen company');
+$start = $starterFor([$orgA => 42, $orgB => 43], [])->start(array_merge($verifiedUser, ['sub' => 'user-2']), $choice);
+check($start->kind === SessionStart::CHOOSE_COMPANY && count($starterHttp->calls) === 0, "handback: another person's choice is ignored and Central's list is shown again");
+$start = $starterFor([$orgA => 42, '9b2f3c1e-1d2a-4c5b-8e7f-0a1b2c3d4e5f' => 44], [])->start($verifiedUser, $choice);
+check($start->kind === SessionStart::CHOOSE_COMPANY && count($starterHttp->calls) === 0, "handback: a company that is not linked is ignored and Central's list is shown again");
+$start = $starterFor([$orgA => 42], [$allow, $allow])->start($verifiedUser, $choice);
+check($start->kind === SessionStart::SIGNED_IN && $start->session['organisation_id'] === $orgA, 'handback: with one linked company an unlinked choice changes nothing');
+// Every refused token falls back to today's behaviour: no choice, so several companies go to Central's list.
+$fallbacks = 0;
+foreach ($refused as [$token, $state]) {
+    $start = $starterFor([$orgA => 42, $orgB => 43], [])->start($verifiedUser, $hb->verify($token, $state));
+    $fallbacks += ($start->kind === SessionStart::CHOOSE_COMPANY && $start->redirectUrl === 'https://titanzero.pro/auth/central/start' && count($starterHttp->calls) === 0) ? 1 : 0;
+}
+check($fallbacks === count($refused), "handback: every refused token falls back to Central's list, as without the hand-back");
+
+// Wiring (source contract, no Laravel boot needed).
+$privateBody = static fn (string $name): string => $methodBody(str_replace("private function {$name}(", "public function {$name}(", $controller), $name);
+$toListBody = $privateBody('toCompanyList');
+$handedBackBody = $privateBody('handedBackCompany');
+$failedBody = $privateBody('failed');
+check($toListBody !== '' && $handedBackBody !== '' && $failedBody !== '', 'handback wiring: controller helpers found');
+check(str_contains($loginBody, 'session()->forget(CompanyHandback::SESSION_KEY)') && strpos($loginBody, 'forget(CompanyHandback::SESSION_KEY)') < strpos($loginBody, 'handedBackCompany('), 'handback wiring: start drops any older choice first');
+check(str_contains($loginBody, 'if ($choice !== null)') && strpos($loginBody, 'put(CompanyHandback::SESSION_KEY') > strpos($loginBody, '->begin()'), 'handback wiring: only a verified choice is kept, after Logto sign-in begins');
+check(str_contains($loginBody, 'Cookie::forget(CompanyHandback::COOKIE)'), 'handback wiring: the state cookie is single use');
+check(str_contains($handedBackBody, 'query(CompanyHandback::PARAM)') && str_contains($handedBackBody, '->verify($token, $request->cookie(CompanyHandback::COOKIE))') && str_contains($handedBackBody, 'catch (CentralException'), 'handback wiring: the token is checked against the cookie and a bad setting means no choice');
+check(strpos($callbackBody, 'pull(CompanyHandback::SESSION_KEY)') < strpos($callbackBody, "filled('error')"), 'handback wiring: the callback clears the choice before anything else');
+check(str_contains($toListBody, "CompanyHandback::COOKIE, \$state, CompanyHandback::COOKIE_MINUTES, '/', null, true, true, false, 'lax'") && CompanyHandback::COOKIE_MINUTES === 10, 'handback wiring: state cookie is HttpOnly, Secure, SameSite=Lax, 10 minutes');
+check(str_contains($toListBody, 'if ($handback === null)') && str_contains($toListBody, 'return redirect()->away($companyListUrl)'), 'handback wiring: off, the plain company list is used as before');
+check(str_contains($failedBody, 'CompanyHandback::SESSION_KEY'), 'handback wiring: a failed sign-in drops the choice');
 
 // --- Session revocation (Central session_revoked v1) and per-request check ---
 $revPdo = new PDO('sqlite::memory:');
@@ -880,13 +994,13 @@ check(!str_contains($lineBefore($envLines, 'CENTRAL_SIGNIN_ENABLED'), 'Server-to
 // contract-level names of Central deploy/scheduled.env.example, must be in both example files.
 $setupToolNames = ['TITAN_CENTRAL_ORIGIN', 'TITAN_OIDC_ISSUER', 'TITAN_OIDC_JWKS_URI', 'TITAN_OIDC_CLIENT_ID', 'TITAN_OIDC_CLIENT_SECRET',
     'TITAN_OIDC_REDIRECT_URI', 'TITAN_OIDC_POST_LOGOUT_REDIRECT_URI', 'TITAN_OIDC_RESOURCE', 'TITAN_OIDC_SCOPES',
-    'TITAN_SERVICE_TOKEN_URL', 'TITAN_SERVICE_CLIENT_ID', 'TITAN_SERVICE_CLIENT_SECRET', 'TITAN_SERVICE_RESOURCE'];
+    'TITAN_SERVICE_TOKEN_URL', 'TITAN_SERVICE_CLIENT_ID', 'TITAN_SERVICE_CLIENT_SECRET', 'TITAN_SERVICE_RESOURCE', 'TITAN_CENTRAL_HANDBACK_SECRET'];
 $contractNames = ['TITAN_PRODUCT_ID', 'TITAN_DEPLOYMENT_MODE', 'TITAN_PRODUCT_DATABASE_URL', 'TITAN_OIDC_AUDIENCE', 'TITAN_CENTRAL_PROBE_URL', 'TITAN_CENTRAL_EVENTS_URL'];
 $rootTemplate = (string) file_get_contents(dirname(__DIR__).'/.env.example');
 foreach (array_merge($setupToolNames, $contractNames) as $name) {
     check(preg_match('/^'.$name.'=/m', $template) === 1 && preg_match('/^'.$name.'=/m', $rootTemplate) === 1, "env template: {$name} from Central's setup is in both example files");
 }
-foreach (['TITAN_OIDC_CLIENT_ID', 'TITAN_OIDC_CLIENT_SECRET', 'TITAN_SERVICE_CLIENT_ID', 'TITAN_SERVICE_CLIENT_SECRET', 'CENTRAL_EVENTS_HMAC_SECRET'] as $secretName) {
+foreach (['TITAN_OIDC_CLIENT_ID', 'TITAN_OIDC_CLIENT_SECRET', 'TITAN_SERVICE_CLIENT_ID', 'TITAN_SERVICE_CLIENT_SECRET', 'CENTRAL_EVENTS_HMAC_SECRET', 'TITAN_CENTRAL_HANDBACK_SECRET'] as $secretName) {
     check(preg_match('/^'.$secretName.'=$/m', $template) === 1 && preg_match('/^'.$secretName.'=$/m', $rootTemplate) === 1, "env template: {$secretName} has no value committed");
 }
 // The example values must pass CentralConfig as they stand (secrets filled in on the server).
@@ -903,6 +1017,8 @@ check($exampleCfg->centralOrigin() === 'https://titanzero.pro' && $exampleCfg->o
     && $exampleCfg->serviceResource() === 'urn:titan-central:product:scheduled' && $exampleCfg->serviceTokenUrl() === 'https://auth.titanzero.io/oidc/token'
     && $exampleCfg->oidcJwksUri() === 'https://auth.titanzero.io/oidc/jwks' && $exampleCfg->oidcScopes() === 'openid profile email'
     && $exampleCfg->signInEnabled() === false && $exampleCfg->eventsEnabled() === false, 'env template: example values are valid and the switches are off');
+check(CompanyHandback::fromConfig($exampleCfg) === null && $exampleCfg->companyHandbackReturnUrl() === 'https://app.scheduledat.work/auth/titan/scheduled/start'
+    && $exampleCfg->productId() === 'scheduled', 'env template: the company hand-back is off in the example and returns to Scheduled\'s start');
 
 require_once __DIR__.'/booking_event_outbox_test.php';
 require_once __DIR__.'/booking_owner_cancel_guard_test.php';
