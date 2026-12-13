@@ -7,7 +7,8 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
 /**
- * PostgreSQL fresh install, step 2 of 2:
+ * Loads site content only. Most installs use php artisan scheduled:install, which runs this step
+ * once. Manual steps:
  *   php artisan migrate --force
  *   php artisan scheduled:seed-postgres
  *
@@ -39,7 +40,7 @@ class SeedPostgresSite extends Command
             'Seeded %d rows into %d tables. Skipped %d demo login rows and %d migration-ledger rows. Cleared %d vendor credential rows; online payment gateways are off until you add your own keys.',
             $result['rows'], $result['tables'], $result['skipped_identity_rows'], $result['skipped_ledger_rows'], $result['scrubbed_credentials']
         ));
-        $this->line('No admin account was created. Create the first admin through Central sign-in or the installer.');
+        $this->line('No admin account was created. Create one with: php artisan scheduled:create-admin <username> <email>');
         return 0;
     }
 }

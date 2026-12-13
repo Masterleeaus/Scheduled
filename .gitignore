@@ -25,3 +25,6 @@ node_modules/
 *.rar
 *.7z
 *.tar.gz
+
+# Install marker written by php artisan scheduled:install
+core/storage/installed

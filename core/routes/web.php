@@ -26,6 +26,9 @@ Route::group(['prefix' => 'laravel-filemanager', 'middleware' => ['web', 'auth:a
 
 // Removed obsolete public /backup endpoint: only the authenticated admin backup routes are supported.
 
+// Install status page (#49): tells the operator which command installs the site.
+Route::get('/install', 'InstallStatusController@show')->name('install.status');
+
 /*=======================================================
 ************** Central sign-in (flag-gated) ************
 =======================================================*/

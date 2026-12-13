@@ -112,6 +112,9 @@ jobs:
           fi
           php -r 'exit(extension_loaded("pdo_pgsql") ? 0 : 1);'
 
+      - name: One-step install on a throwaway database (scheduled:install, scheduled:create-admin, /install page)
+        run: php integration/tests/pgsql_install_command.php
+
       - name: Run all migrations on PostgreSQL
         working-directory: core
         run: php artisan migrate --force
