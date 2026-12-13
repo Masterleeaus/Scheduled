@@ -135,6 +135,9 @@ jobs:
       - name: Owner booking API on the native core (Central session, company isolation, revocation, audit)
         run: php integration/tests/pgsql_owner_booking_api.php
 
+      - name: Public website booking on the native core (site to company link, host isolation, holds, audit)
+        run: php integration/tests/pgsql_public_native_booking.php
+
       - name: Pass redemption ledger on PostgreSQL
         env:
           TEST_PG_HOST: 127.0.0.1
