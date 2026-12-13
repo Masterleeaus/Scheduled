@@ -9,12 +9,26 @@ use App\Central\Http\Origin;
 /**
  * Central settings, read from the environment. No value here is a default for an operator-owned setting:
  * a missing or empty variable throws a CentralException that names the variable and never shows its value.
+ *
+ * The TITAN_* names are exactly the ones Central's setup tool (Central tools/logto-provision, file scheduled.env)
+ * writes, so that file can be copied into Scheduled's environment as it is. The CENTRAL_* names are Scheduled's
+ * own switches and the events secret, which the setup tool does not produce.
  */
 final class CentralConfig
 {
-    /** Product id decided by the owner. The service audience is built from it. */
+    /** Product id decided by the owner (Central #181). Audiences and the callback path are built from it. */
     public const SCHEDULED_PRODUCT_ID = 'scheduled';
     public const MIN_SECRET_LENGTH = 32;
+    /** Callback path Central registers in Logto for Scheduled: /auth/titan/{application id}/callback. */
+    public const CALLBACK_PATH = '/auth/titan/scheduled/callback';
+    /** Central's sign-in start. With several companies Central shows its company list there (owner decision 2026-12-13). */
+    public const COMPANY_LIST_PATH = '/auth/central/start';
+    /** Scopes Central's setup tool writes. openid is required; profile and email are what every app asks for. */
+    public const DEFAULT_SCOPES = 'openid profile email';
+    /** Scopes Scheduled may ask Logto for. Organisation scopes are left out: the company comes from Central. */
+    private const ALLOWED_SCOPES = ['openid', 'profile', 'email', 'offline_access'];
+    /** Permission the service client is granted on its resource by Central's setup tool. */
+    public const SERVICE_SCOPE = 'service:call';
 
     /** @var null|\Closure(string):?string */
     private readonly ?\Closure $lookup;
@@ -25,53 +39,140 @@ final class CentralConfig
         $this->lookup = $lookup;
     }
 
+    /** Central's own origin (https://titanzero.pro): the access check and the company list live here. */
     public function centralOrigin(): string
     {
-        return Origin::of($this->required('CENTRAL_ORIGIN'), $this->allowInsecureLocalhost());
+        return $this->originOnly('TITAN_CENTRAL_ORIGIN');
+    }
+
+    /** Central's company list. A person with several companies is sent here; Scheduled never picks one itself. */
+    public function companyListUrl(): string
+    {
+        return $this->centralOrigin().self::COMPANY_LIST_PATH;
+    }
+
+    /** Access check endpoint on Central (GET /v1/access/check). */
+    public function accessCheckUrl(): string
+    {
+        return $this->centralOrigin().'/v1/access/check';
+    }
+
+    /** Logto issuer, for example https://auth.titanzero.io/oidc. Discovery and every endpoint must be on its origin. */
+    public function oidcIssuer(): string
+    {
+        $issuer = $this->required('TITAN_OIDC_ISSUER');
+        Origin::of($issuer, $this->allowInsecureLocalhost());
+        if (str_contains($issuer, '?') || str_contains($issuer, '#') || str_ends_with($issuer, '/')) {
+            throw new CentralException('config_invalid', 'TITAN_OIDC_ISSUER must be the issuer URL with no query, fragment or trailing slash.');
+        }
+
+        return $issuer;
+    }
+
+    public function oidcIssuerOrigin(): string
+    {
+        return Origin::of($this->oidcIssuer(), $this->allowInsecureLocalhost());
     }
 
     public function oidcDiscoveryUrl(): string
     {
-        $url = $this->required('CENTRAL_OIDC_DISCOVERY_URL');
-        Origin::assertSame($url, $this->centralOrigin(), $this->allowInsecureLocalhost());
+        return $this->oidcIssuer().'/.well-known/openid-configuration';
+    }
 
-        return $url;
+    /** Optional cross-check. When set, the discovery document must name exactly this JWKS address. */
+    public function oidcJwksUri(): ?string
+    {
+        $value = $this->optional('TITAN_OIDC_JWKS_URI');
+        if ($value !== null) {
+            Origin::assertSame($value, $this->oidcIssuerOrigin(), $this->allowInsecureLocalhost());
+        }
+
+        return $value;
     }
 
     public function oidcClientId(): string
     {
-        return $this->required('CENTRAL_OIDC_CLIENT_ID');
+        return $this->required('TITAN_OIDC_CLIENT_ID');
     }
 
     public function oidcClientSecret(): string
     {
-        return $this->required('CENTRAL_OIDC_CLIENT_SECRET');
+        return $this->required('TITAN_OIDC_CLIENT_SECRET');
     }
 
+    /** In Logto the ID token aud is the application's client ID, so that is the audience Scheduled checks. */
     public function oidcAudience(): string
     {
-        return $this->required('CENTRAL_OIDC_AUDIENCE');
+        return $this->oidcClientId();
     }
 
+    /** Exact callback registered in Logto: https://<scheduled host>/auth/titan/scheduled/callback. */
     public function oidcRedirectUri(): string
     {
-        $uri = $this->required('CENTRAL_OIDC_REDIRECT_URI');
-        Origin::of($uri, $this->allowInsecureLocalhost());
+        $uri = $this->required('TITAN_OIDC_REDIRECT_URI');
+        $this->assertAppUri('TITAN_OIDC_REDIRECT_URI', $uri);
+        if (parse_url($uri, PHP_URL_PATH) !== self::CALLBACK_PATH) {
+            throw new CentralException('config_invalid', 'TITAN_OIDC_REDIRECT_URI must end in '.self::CALLBACK_PATH.'.');
+        }
 
         return $uri;
     }
 
+    /** Where Logto sends the browser after sign-out. Must be on the same origin as the callback. */
+    public function oidcPostLogoutRedirectUri(): string
+    {
+        $uri = $this->required('TITAN_OIDC_POST_LOGOUT_REDIRECT_URI');
+        $this->assertAppUri('TITAN_OIDC_POST_LOGOUT_REDIRECT_URI', $uri);
+        if (Origin::of($uri, $this->allowInsecureLocalhost()) !== Origin::of($this->oidcRedirectUri(), $this->allowInsecureLocalhost())) {
+            throw new CentralException('config_invalid', 'TITAN_OIDC_POST_LOGOUT_REDIRECT_URI must be on the same origin as TITAN_OIDC_REDIRECT_URI.');
+        }
+
+        return $uri;
+    }
+
+    /** Sign-in resource. Sent as `resource` so Logto issues a JWT access token that Central's access check accepts. */
+    public function oidcResource(): string
+    {
+        return $this->exact('TITAN_OIDC_RESOURCE', 'urn:titan-central:app:'.self::SCHEDULED_PRODUCT_ID);
+    }
+
+    public function oidcScopes(): string
+    {
+        $value = $this->optional('TITAN_OIDC_SCOPES') ?? self::DEFAULT_SCOPES;
+        $scopes = preg_split('/\s+/', $value) ?: [];
+        if (!in_array('openid', $scopes, true) || array_diff($scopes, self::ALLOWED_SCOPES) !== []) {
+            throw new CentralException('config_invalid', 'TITAN_OIDC_SCOPES must include openid and only openid, profile, email or offline_access.');
+        }
+
+        return implode(' ', array_values(array_unique($scopes)));
+    }
+
+    /** Logto token endpoint for the client-credentials grant. Must be on the issuer's origin. */
+    public function serviceTokenUrl(): string
+    {
+        $url = $this->required('TITAN_SERVICE_TOKEN_URL');
+        Origin::assertSame($url, $this->oidcIssuerOrigin(), $this->allowInsecureLocalhost());
+
+        return $url;
+    }
+
     public function serviceClientId(): string
     {
-        return $this->required('CENTRAL_SERVICE_CLIENT_ID');
+        return $this->required('TITAN_SERVICE_CLIENT_ID');
     }
 
     public function serviceClientSecret(): string
     {
-        return $this->required('CENTRAL_SERVICE_CLIENT_SECRET');
+        return $this->required('TITAN_SERVICE_CLIENT_SECRET');
     }
 
-    /** Client-credentials audience for Scheduled: urn:titan-central:product:<product id>. */
+    /** Client-credentials resource for Scheduled: urn:titan-central:product:<product id>. Logto takes `resource`. */
+    public function serviceResource(): string
+    {
+        return $this->exact('TITAN_SERVICE_RESOURCE', $this->serviceAudience());
+    }
+
+    /** The service audience is fixed by the product id; it is not an operator choice. */
     public function serviceAudience(): string
     {
         return 'urn:titan-central:product:'.self::SCHEDULED_PRODUCT_ID;
@@ -118,6 +219,42 @@ final class CentralConfig
     public function allowInsecureLocalhost(): bool
     {
         return $this->lookup('TITAN_ALLOW_INSECURE_LOCALHOST') === '1';
+    }
+
+    private function originOnly(string $name): string
+    {
+        $value = $this->required($name);
+        $origin = Origin::of($value, $this->allowInsecureLocalhost());
+        if (strtolower(rtrim($value, '/')) !== $origin) {
+            throw new CentralException('config_invalid', "{$name} must be an origin with no path, query or fragment.");
+        }
+
+        return $origin;
+    }
+
+    private function assertAppUri(string $name, string $uri): void
+    {
+        Origin::of($uri, $this->allowInsecureLocalhost());
+        if (str_contains($uri, '?') || str_contains($uri, '#')) {
+            throw new CentralException('config_invalid', "{$name} must have no query or fragment.");
+        }
+    }
+
+    private function exact(string $name, string $expected): string
+    {
+        $value = $this->required($name);
+        if ($value !== $expected) {
+            throw new CentralException('config_invalid', "{$name} must be {$expected}.");
+        }
+
+        return $value;
+    }
+
+    private function optional(string $name): ?string
+    {
+        $value = $this->lookup($name);
+
+        return $value === null || trim($value) === '' ? null : trim($value);
     }
 
     private function required(string $name): string

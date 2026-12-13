@@ -8,6 +8,9 @@ use App\Central\CentralException;
 /**
  * Builds the authorization-code + PKCE request. The caller stores state, nonce and code verifier server-side
  * (never in a URL or a browser-readable cookie) and compares the returned state with assertState().
+ *
+ * `resource` names Scheduled's sign-in API resource (urn:titan-central:app:scheduled). Without it Logto issues an
+ * opaque access token, which Central's access check refuses.
  */
 final class AuthorizationRequest
 {
@@ -21,21 +24,30 @@ final class AuthorizationRequest
     ) {
     }
 
-    public static function create(OidcDiscovery $discovery, string $clientId, string $redirectUri): self
-    {
+    public static function create(
+        OidcDiscovery $discovery,
+        string $clientId,
+        string $redirectUri,
+        ?string $resource = null,
+        string $scope = self::SCOPE,
+    ): self {
         $verifier = Pkce::verifier();
         $state = Pkce::randomToken();
         $nonce = Pkce::randomToken();
-        $query = http_build_query([
+        $params = [
             'response_type' => 'code',
             'client_id' => $clientId,
             'redirect_uri' => $redirectUri,
-            'scope' => self::SCOPE,
+            'scope' => $scope,
             'state' => $state,
             'nonce' => $nonce,
             'code_challenge' => Pkce::challenge($verifier),
             'code_challenge_method' => 'S256',
-        ], '', '&', PHP_QUERY_RFC3986);
+        ];
+        if ($resource !== null) {
+            $params['resource'] = $resource;
+        }
+        $query = http_build_query($params, '', '&', PHP_QUERY_RFC3986);
 
         return new self($discovery->authorizationEndpoint().'?'.$query, $state, $nonce, $verifier);
     }

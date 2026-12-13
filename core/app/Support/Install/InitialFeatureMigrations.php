@@ -36,6 +36,7 @@ final class InitialFeatureMigrations
         '2026_11_15_000002_create_booking_event_outbox_tables',
         '2026_11_15_000003_create_central_user_links',
         '2026_11_15_000004_scope_central_user_links_to_organisation',
+        '2026_12_13_000001_create_central_session_revocations',
     ];
 
     /** Tables created by the required migrations; verify every one after import. */
@@ -47,6 +48,7 @@ final class InitialFeatureMigrations
         'booking_service_links',
         'booking_tenant_instances',
         'builder_revisions',
+        'central_session_revocations',
         'central_user_links',
         'titan_agent_audit_events',
         'titan_brand_proposals',

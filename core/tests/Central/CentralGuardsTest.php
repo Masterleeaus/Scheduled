@@ -27,14 +27,17 @@ final class CentralGuardsTest extends TestCase
     private function fullEnv(): array
     {
         return [
-            'CENTRAL_ORIGIN' => 'https://central.example.test',
-            'CENTRAL_OIDC_DISCOVERY_URL' => 'https://central.example.test/.well-known/openid-configuration',
-            'CENTRAL_OIDC_CLIENT_ID' => 'client-id-value',
-            'CENTRAL_OIDC_CLIENT_SECRET' => 'client-secret-value',
-            'CENTRAL_OIDC_AUDIENCE' => 'urn:titan-central:product:scheduled',
-            'CENTRAL_OIDC_REDIRECT_URI' => 'https://scheduled.example.test/auth/titan/callback',
-            'CENTRAL_SERVICE_CLIENT_ID' => 'service-id-value',
-            'CENTRAL_SERVICE_CLIENT_SECRET' => 'service-secret-value',
+            'TITAN_CENTRAL_ORIGIN' => 'https://central.example.test',
+            'TITAN_OIDC_ISSUER' => 'https://auth.example.test/oidc',
+            'TITAN_OIDC_CLIENT_ID' => 'client-id-value',
+            'TITAN_OIDC_CLIENT_SECRET' => 'client-secret-value',
+            'TITAN_OIDC_RESOURCE' => 'urn:titan-central:app:scheduled',
+            'TITAN_OIDC_REDIRECT_URI' => 'https://scheduled.example.test/auth/titan/scheduled/callback',
+            'TITAN_OIDC_POST_LOGOUT_REDIRECT_URI' => 'https://scheduled.example.test/',
+            'TITAN_SERVICE_TOKEN_URL' => 'https://auth.example.test/oidc/token',
+            'TITAN_SERVICE_CLIENT_ID' => 'service-id-value',
+            'TITAN_SERVICE_CLIENT_SECRET' => 'service-secret-value',
+            'TITAN_SERVICE_RESOURCE' => 'urn:titan-central:product:scheduled',
             'CENTRAL_EVENTS_HMAC_SECRET' => str_repeat('k', 32),
             'CENTRAL_EVENTS_ORGANISATION_ID' => self::UUID,
         ];
@@ -43,21 +46,21 @@ final class CentralGuardsTest extends TestCase
     public function test_missing_required_variable_fails_and_names_only_the_variable(): void
     {
         $env = $this->fullEnv();
-        unset($env['CENTRAL_SERVICE_CLIENT_SECRET']);
+        unset($env['TITAN_SERVICE_CLIENT_SECRET']);
 
         try {
             $this->config($env)->serviceClientSecret();
             $this->fail('A missing secret must throw.');
         } catch (CentralException $e) {
             $this->assertSame('config_missing', $e->reason);
-            $this->assertStringContainsString('CENTRAL_SERVICE_CLIENT_SECRET', $e->getMessage());
+            $this->assertStringContainsString('TITAN_SERVICE_CLIENT_SECRET', $e->getMessage());
         }
     }
 
     public function test_blank_variable_counts_as_missing(): void
     {
         $env = $this->fullEnv();
-        $env['CENTRAL_OIDC_CLIENT_ID'] = "   ";
+        $env['TITAN_OIDC_CLIENT_ID'] = "   ";
 
         $this->expectException(CentralException::class);
         $this->config($env)->oidcClientId();
@@ -114,14 +117,14 @@ final class CentralGuardsTest extends TestCase
         $this->assertTrue($this->config(['CENTRAL_EVENTS_ENABLED' => 'true'])->eventsEnabled());
     }
 
-    public function test_discovery_url_must_be_on_the_central_origin(): void
+    public function test_service_token_url_must_be_on_the_issuer_origin(): void
     {
         $env = $this->fullEnv();
-        $env['CENTRAL_OIDC_DISCOVERY_URL'] = 'https://attacker.example.test/.well-known/openid-configuration';
+        $env['TITAN_SERVICE_TOKEN_URL'] = 'https://attacker.example.test/oidc/token';
 
         try {
-            $this->config($env)->oidcDiscoveryUrl();
-            $this->fail('A discovery URL on another origin must throw.');
+            $this->config($env)->serviceTokenUrl();
+            $this->fail('A token URL on another origin must throw.');
         } catch (CentralException $e) {
             $this->assertSame('origin_mismatch', $e->reason);
         }
@@ -130,7 +133,7 @@ final class CentralGuardsTest extends TestCase
     public function test_plain_http_is_refused_except_for_localhost_in_development(): void
     {
         $env = $this->fullEnv();
-        $env['CENTRAL_ORIGIN'] = 'http://central.example.test';
+        $env['TITAN_CENTRAL_ORIGIN'] = 'http://central.example.test';
 
         try {
             $this->config($env)->centralOrigin();
@@ -139,7 +142,7 @@ final class CentralGuardsTest extends TestCase
             $this->assertSame('insecure_url', $e->reason);
         }
 
-        $local = ['CENTRAL_ORIGIN' => 'http://localhost:9000'];
+        $local = ['TITAN_CENTRAL_ORIGIN' => 'http://localhost:9000'];
         $this->assertSame(
             'http://localhost:9000',
             $this->config($local + ['TITAN_ALLOW_INSECURE_LOCALHOST' => '1'])->centralOrigin(),

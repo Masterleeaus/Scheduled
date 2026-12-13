@@ -17,7 +17,7 @@ namespace {
  use Illuminate\Support\Facades\Schema;
  $dir=__DIR__.'/../core/database/migrations';
  $files=M::files($dir);
- if(count($files)!==22) exit(1);
+ if(count($files)!==23) exit(1);
  // Every 2226 migration on disk must be listed exactly once, and the list must match the disk.
  $ref=new ReflectionClassConstant(M::class,'REQUIRED_MIGRATIONS');
  $required=$ref->getValue();

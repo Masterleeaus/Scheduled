@@ -29,9 +29,10 @@ Route::group(['prefix' => 'laravel-filemanager', 'middleware' => ['web', 'auth:a
 /*=======================================================
 ************** Central sign-in (flag-gated) ************
 =======================================================*/
-// login and callback return 404 unless CENTRAL_SIGNIN_ENABLED is on (default off). logout always clears the local session.
-Route::group(['prefix' => 'auth/titan', 'middleware' => ['web']], function () {
-  Route::get('/login', 'Central\CentralSignInController@login')->name('central.signin.login');
+// Paths Central registers in Logto for Scheduled (application id scheduled): /auth/titan/scheduled/{start,callback}.
+// start and callback return 404 unless CENTRAL_SIGNIN_ENABLED is on (default off). logout always clears the local session.
+Route::group(['prefix' => 'auth/titan/scheduled', 'middleware' => ['web']], function () {
+  Route::get('/start', 'Central\CentralSignInController@login')->name('central.signin.login');
   Route::get('/callback', 'Central\CentralSignInController@callback')->name('central.signin.callback');
   Route::post('/logout', 'Central\CentralSignInController@logout')->name('central.signin.logout');
 });
@@ -339,19 +340,21 @@ Route::group(['middleware' => ['web', 'setlang']], function () {
 });
 
 
-Route::group(['prefix' => 'user', 'middleware' => ['auth', 'userstatus', 'setlang']], function () {
+// central.session ends a session opened through Central when Central revokes it, and asks Central again when its
+// entitlements are due; sessions opened by local login pass through unchanged.
+Route::group(['prefix' => 'user', 'middleware' => ['auth', 'userstatus', 'setlang', 'central.session']], function () {
   // Owner-only preview; booking writes stay disabled until MySQL concurrency tests.
   Route::get('/booking/preview', function () { return view('user.booking-preview'); })->name('user.booking.preview.form');
   Route::post('/booking/preview', 'User\BookingWidgetPreviewController@preview')->name('user.booking.preview');
-  Route::get('/booking/catalogue', 'User\BookingCatalogueController@index')->name('user.booking.catalogue');
-  Route::get('/booking/manage','User\BookingOwnerController@index')->name('user.booking.manage');
-  Route::get('/booking/manage/data','User\BookingOwnerController@list')->name('user.booking.manage.list');
-  Route::get('/booking/manage/summary','User\BookingOwnerController@summary')->name('user.booking.manage.summary');
-  Route::get('/booking/manage/export','User\BookingOwnerController@export')->name('user.booking.manage.export');
-  Route::get('/booking/manage/{id}','User\BookingOwnerController@show')->where('id','[0-9]+')->name('user.booking.manage.show');
-  Route::post('/booking/manage','User\BookingOwnerController@create')->name('user.booking.manage.create');
-  Route::post('/booking/manage/{id}/cancel','User\BookingOwnerController@cancel')->where('id','[0-9]+')->name('user.booking.manage.cancel');
-  Route::post('/booking/manage/{id}/reschedule','User\BookingOwnerController@reschedule')->where('id','[0-9]+')->name('user.booking.manage.reschedule');
+  Route::get('/booking/catalogue', 'User\BookingCatalogueController@index')->middleware('central.session:bookings:read')->name('user.booking.catalogue');
+  Route::get('/booking/manage','User\BookingOwnerController@index')->middleware('central.session:bookings:read')->name('user.booking.manage');
+  Route::get('/booking/manage/data','User\BookingOwnerController@list')->middleware('central.session:bookings:read')->name('user.booking.manage.list');
+  Route::get('/booking/manage/summary','User\BookingOwnerController@summary')->middleware('central.session:bookings:read')->name('user.booking.manage.summary');
+  Route::get('/booking/manage/export','User\BookingOwnerController@export')->middleware('central.session:bookings:read')->name('user.booking.manage.export');
+  Route::get('/booking/manage/{id}','User\BookingOwnerController@show')->where('id','[0-9]+')->middleware('central.session:bookings:read')->name('user.booking.manage.show');
+  Route::post('/booking/manage','User\BookingOwnerController@create')->middleware('central.session:bookings:read')->name('user.booking.manage.create');
+  Route::post('/booking/manage/{id}/cancel','User\BookingOwnerController@cancel')->where('id','[0-9]+')->middleware('central.session:bookings:read')->name('user.booking.manage.cancel');
+  Route::post('/booking/manage/{id}/reschedule','User\BookingOwnerController@reschedule')->where('id','[0-9]+')->middleware('central.session:bookings:read')->name('user.booking.manage.reschedule');
   // Summernote image upload
   Route::post('/summernote/upload', 'User\SummernoteController@upload')->name('user.summernote.upload');
 

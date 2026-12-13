@@ -10,4 +10,9 @@ final class NoExistingLinkResolver implements CentralUserLinkResolver
     {
         return null;
     }
+
+    public function organisationIds(string $issuer, string $subject): array
+    {
+        return [];
+    }
 }
