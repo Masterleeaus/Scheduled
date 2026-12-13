@@ -1285,6 +1285,8 @@ id="course"
         <span class="sub-item">Sitemap</span>
     </a>
 </li>
+{{-- A database dump holds every tenant's data, so only the built-in administrator sees it (#76). --}}
+@if (empty($admin->role))
 <li class="
 @if(request()->path() == 'admin/backup') selected
 @endif">
@@ -1292,6 +1294,7 @@ id="course"
     <span class="sub-item">Database Backup</span>
 </a>
 </li>
+@endif
 <li>
     <a href="{{route('admin.cache.clear')}}">
         <span class="sub-item">Clear Cache</span>
