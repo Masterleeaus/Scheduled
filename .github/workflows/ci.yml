@@ -129,6 +129,9 @@ jobs:
       - name: Admin database backup on PostgreSQL
         run: php integration/tests/pgsql_admin_backup.php
 
+      - name: Native booking core on PostgreSQL (slots, holds, idempotency, daylight saving, company isolation, last-slot race)
+        run: php integration/tests/pgsql_native_booking.php
+
       - name: Pass redemption ledger on PostgreSQL
         env:
           TEST_PG_HOST: 127.0.0.1

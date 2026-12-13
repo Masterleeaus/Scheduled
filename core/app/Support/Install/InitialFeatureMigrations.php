@@ -39,16 +39,25 @@ final class InitialFeatureMigrations
         '2026_12_13_000001_add_legacy_dump_columns',
         '2026_12_13_000002_convert_pgsql_binary_html_to_text',
         '2026_12_13_000003_create_central_session_revocations',
+        '2026_12_13_000004_create_native_booking_tables',
     ];
 
     /** Tables created by the required migrations; verify every one after import. */
     private const REQUIRED_TABLES = [
+        'booking_bookings',
         'booking_customer_links',
+        'booking_holds',
+        'booking_locations',
         'booking_payment_events',
         'booking_public_domains',
         'booking_request_keys',
         'booking_service_links',
+        'booking_services',
+        'booking_staff',
+        'booking_staff_services',
         'booking_tenant_instances',
+        'booking_time_off',
+        'booking_weekly_hours',
         'builder_revisions',
         'central_session_revocations',
         'central_user_links',
