@@ -53,6 +53,15 @@ php scripts/preflight.php --json
 php artisan --version
 ```
 
+**PostgreSQL install (unified mode):** set `DB_CONNECTION=pgsql` and the other `DB_*` values in `core/.env`, then from `core/`:
+
+```bash
+php artisan scheduled:install
+php artisan scheduled:create-admin <username> <email>
+```
+
+`scheduled:install` takes a database lock, runs every pending migration, loads the bundled site content once (with vendor credentials cleared and online payment gateways off) and writes `storage/installed`. Running it again only applies new migrations. `scheduled:create-admin` creates the built-in administrator and shows a generated password once (use `--password-stdin` to supply your own). Until the site is installed, every page redirects to `/install`, which shows these two commands.
+
 Review [integration/install/pass47/README.md](integration/install/pass47/README.md) for disposable installation verification and [integration/README.md](integration/README.md) for contract tooling. Use isolated databases and authorised test providers. Keep `core/`, `private/`, `integration/`, `installer/`, secret files and SQL dumps outside public web access. Do not run legacy installer imports against a populated production database. Preserve booking data and immutable applied migration history.
 
 **Acceptance gates:** fresh install and upgrade; PostgreSQL migration and two-company RLS; DST/timezone; simultaneous last-slot booking; retries/replay; payment webhook verification; Front Desk outage recovery; editor-to-published-page parity; browser/device accessibility; service provider sandbox tests; required CI; staging operational go/no-go.
