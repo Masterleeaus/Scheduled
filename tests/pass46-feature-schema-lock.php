@@ -17,7 +17,7 @@ namespace {
  use Illuminate\Support\Facades\Schema;
  $dir=__DIR__.'/../core/database/migrations';
  $files=M::files($dir);
- if(count($files)!==25) exit(1);
+ if(count($files)!==26) exit(1);
  // Every 2226 migration on disk must be listed exactly once, and the list must match the disk.
  $ref=new ReflectionClassConstant(M::class,'REQUIRED_MIGRATIONS');
  $required=$ref->getValue();
@@ -37,5 +37,5 @@ namespace {
  unlink($tmp.'/'.basename(reset($files)));
  try {M::files($tmp);exit(5);} catch(\RuntimeException $e) {}
  foreach(glob($tmp.'/*') as $f) unlink($f); rmdir($tmp);
- echo "PASS: exact 24 migrations, all tables, altered columns, rejects unexpected and missing migrations\n";
+ echo "PASS: exact 26 migrations, all tables, altered columns, rejects unexpected and missing migrations\n";
 }
