@@ -32,7 +32,7 @@
           <div class="row">
             <div class="col-lg-12">
               <div class="alert alert-warning text-dark" role="alert">
-                Make sure your database is backed up frequently. Click on "Create Backup" to backup your database. The backup are stored in the [core/storage/app/public/] folder and can be downloaded from the list below (but cannot be accessed publicly).
+                Make sure your database is backed up frequently. Click on "Create Backup" to backup your database. Backups are stored in the private [core/storage/app/backups/] folder and can only be downloaded from the list below by admins with the Basic Settings permission.
               </div>
 
               @if (count($backups) == 0)
@@ -51,9 +51,9 @@
                         <tr>
                           <td>{{$backup->created_at}}</td>
                           <td>
-                            <form class="d-inline-block" action="{{route('admin.backup.download', $backup->id)}}" method="post">
+                            <form class="d-inline-block" action="{{route('admin.backup.download')}}" method="post">
                               @csrf
-                              <input type="hidden" name="filename" value="{{$backup->filename}}">
+                              <input type="hidden" name="id" value="{{$backup->id}}">
                               <button type="submit" class="btn btn-secondary btn-sm">
                                 <span class="btn-label">
                                   <i class="fas fa-arrow-alt-circle-down"></i>
