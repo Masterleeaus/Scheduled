@@ -123,6 +123,9 @@ jobs:
       - name: Boot and request public and admin pages
         run: php integration/tests/pgsql_install_smoke.php
 
+      - name: Admin database backup on PostgreSQL
+        run: php integration/tests/pgsql_admin_backup.php
+
       - name: Pass redemption ledger on PostgreSQL
         env:
           TEST_PG_HOST: 127.0.0.1
