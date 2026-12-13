@@ -185,6 +185,44 @@ final class NativeBookingEngine
         });
     }
 
+    /** Bookings that start between two local dates (inclusive), at most 31 days, oldest first. */
+    public function listBookings(string $companyId, string $fromDate, string $toDate, ?string $status = null): array
+    {
+        SlotPlanner::assertDate($fromDate);
+        SlotPlanner::assertDate($toDate);
+        if ($toDate < $fromDate || (strtotime($toDate) - strtotime($fromDate)) > 30 * 86400) {
+            throw new BookingError('invalid_request', 'to must be on or after from, within 31 days');
+        }
+        if ($status !== null && !in_array($status, ['confirmed', 'cancelled'], true)) {
+            throw new BookingError('invalid_request', 'status must be confirmed or cancelled');
+        }
+        return $this->run($companyId, function (\PDO $db) use ($companyId, $fromDate, $toDate, $status): array {
+            // Widen by a day each side, then keep the rows whose local date falls in range.
+            $sql = 'SELECT b.id, l.timezone, EXTRACT(EPOCH FROM b.starts_at)::bigint AS starts FROM booking_bookings b
+                JOIN booking_locations l ON l.company_id = b.company_id AND l.id = b.location_id
+                WHERE b.company_id = :c AND b.starts_at >= :f AND b.starts_at < :u';
+            $params = ['c' => $companyId, 'f' => gmdate('Y-m-d', strtotime($fromDate.' UTC') - 86400).' 00:00:00+00',
+                'u' => gmdate('Y-m-d', strtotime($toDate.' UTC') + 2 * 86400).' 00:00:00+00'];
+            if ($status !== null) {
+                $sql .= ' AND b.status = :st';
+                $params['st'] = $status;
+            }
+            $st = $db->prepare($sql.' ORDER BY b.starts_at, b.id LIMIT 2001');
+            $st->execute($params);
+            $out = [];
+            foreach ($st->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+                $local = SlotPlanner::localDate((int) $r['starts'], $r['timezone']);
+                if ($local >= $fromDate && $local <= $toDate) {
+                    $out[] = $this->bookingView($db, $companyId, $r['id'], false);
+                }
+            }
+            if (count($out) > 2000) {
+                throw new BookingError('invalid_request', 'Too many bookings in that range; ask for fewer days');
+            }
+            return ['contract_version' => self::CONTRACT_VERSION, 'from' => $fromDate, 'to' => $toDate, 'bookings' => $out];
+        });
+    }
+
     public function get(string $companyId, string $bookingId): array
     {
         if (!self::isUuid($bookingId)) {

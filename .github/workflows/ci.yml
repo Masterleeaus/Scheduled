@@ -132,6 +132,9 @@ jobs:
       - name: Native booking core on PostgreSQL (slots, holds, idempotency, daylight saving, company isolation, last-slot race)
         run: php integration/tests/pgsql_native_booking.php
 
+      - name: Owner booking API on the native core (Central session, company isolation, revocation, audit)
+        run: php integration/tests/pgsql_owner_booking_api.php
+
       - name: Pass redemption ledger on PostgreSQL
         env:
           TEST_PG_HOST: 127.0.0.1
