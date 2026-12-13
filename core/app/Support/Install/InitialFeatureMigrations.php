@@ -40,6 +40,7 @@ final class InitialFeatureMigrations
         '2026_12_13_000002_convert_pgsql_binary_html_to_text',
         '2026_12_13_000003_create_central_session_revocations',
         '2026_12_13_000004_create_native_booking_tables',
+        '2026_12_13_000005_link_sites_to_native_booking',
     ];
 
     /** Tables created by the required migrations; verify every one after import. */
@@ -48,6 +49,7 @@ final class InitialFeatureMigrations
         'booking_customer_links',
         'booking_holds',
         'booking_locations',
+        'booking_native_sites',
         'booking_payment_events',
         'booking_public_domains',
         'booking_request_keys',
@@ -80,6 +82,7 @@ final class InitialFeatureMigrations
         'titan_site_leads' => ['preferred_date', 'preferred_time', 'request_kind', 'booking_details', 'utm_source'],
         'titan_landing_campaigns' => ['design_json', 'published_slug', 'published_snapshot'],
         'central_user_links' => ['central_organisation_id'],
+        'titan_business_tenants' => ['central_organisation_id'],
     ];
 
     /** @return array<string,string> basename => absolute path */

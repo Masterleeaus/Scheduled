@@ -899,6 +899,8 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth:admin', 'checkstatus',
   Route::group(['middleware' => 'checkpermission:Pages'], function () {
     Route::get('/business-tenants','Admin\TenantBusinessController@index')->name('admin.tenants.index');
     Route::post('/business-tenants','Admin\TenantBusinessController@store')->middleware('throttle:8,1')->name('admin.tenants.store');
+    Route::post('/business-tenants/{tenantId}/central-company','Admin\NativeBookingSiteController@linkCompany')->where('tenantId','[0-9]+')->middleware('throttle:8,1')->name('admin.tenants.central-company');
+    Route::post('/business-tenants/{tenantId}/sites/{siteId}/native-booking','Admin\NativeBookingSiteController@setSite')->where(['tenantId'=>'[0-9]+','siteId'=>'[0-9]+'])->middleware('throttle:8,1')->name('admin.tenants.sites.native-booking');
     Route::get('/business-tenants/{tenantId}/domains','Admin\TenantDomainController@index')->where('tenantId','[0-9]+')->name('admin.tenants.domains');
     Route::post('/business-tenants/{tenantId}/domains','Admin\TenantDomainController@create')->where('tenantId','[0-9]+')->middleware('throttle:8,1')->name('admin.tenants.domains.create');
     Route::post('/business-tenants/{tenantId}/domains/{id}/verify','Admin\TenantDomainController@verify')->where(['tenantId'=>'[0-9]+','id'=>'[0-9]+'])->middleware('throttle:4,1')->name('admin.tenants.domains.verify');
@@ -1343,6 +1345,11 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth:admin', 'checkstatus',
 
 
 // Public catalogue is READ ONLY; host maps to an active verified business domain.
+// Public booking on the native core (#46, #47). The company comes from the hostname only.
+Route::get('/titan-booking/v2/catalogue', 'Front\NativeBookingPublicController@catalogue')->middleware('throttle:30,1')->name('front.booking.native.catalogue');
+Route::get('/titan-booking/v2/availability', 'Front\NativeBookingPublicController@availability')->middleware('throttle:20,1')->name('front.booking.native.availability');
+Route::post('/titan-booking/v2/holds', 'Front\NativeBookingPublicController@hold')->middleware('throttle:10,1')->name('front.booking.native.hold');
+Route::post('/titan-booking/v2/bookings', 'Front\NativeBookingPublicController@commit')->middleware('throttle:5,1')->name('front.booking.native.commit');
 Route::get('/titan-booking/catalogue', 'Front\BookingPublicCatalogueController@index')->middleware('throttle:20,1')->name('front.titan.booking.catalogue');
 Route::post('/titan-booking/availability', 'Front\BookingPublicAvailabilityController@index')->middleware('throttle:10,1')->name('front.titan.booking.availability');
 

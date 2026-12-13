@@ -88,6 +88,33 @@ Errors map to HTTP status: `invalid_request` 422, `not_found` 404, and the rest 
 `invalid_request`, `not_found`, `slot_unavailable`, `idempotency_conflict`, `hold_invalid`,
 `version_conflict`, `already_cancelled`. Another company's rows always read as `not_found`.
 
+## Public website booking (`/titan-booking/v2`)
+
+A business's own website books on the native core. The company is never taken from the request
+body: `App\Booking\Native\NativePublicSite` follows the request's hostname to a
+`booking_native_sites` row that is switched on, checks that the hostname is a verified and active
+domain of that site, and that the site's business is active and linked to a Central company.
+Anything else answers `404 booking_not_available`.
+
+Setting it up (admin, JSON):
+
+| Route | Who | What |
+| --- | --- | --- |
+| `POST /admin/business-tenants/{tenant}/central-company` | built-in administrator only | `{"central_organisation_id": "<uuid>"}` links the business; `null` unlinks it and switches its sites off. One Central company links to one business. |
+| `POST /admin/business-tenants/{tenant}/sites/{site}/native-booking` | owner of that business | `{"hostname": "...", "enabled": true}` switches booking on for a verified, active hostname of that site, once the business is linked. |
+
+Public routes (CSRF protected, `Cache-Control: no-store`):
+
+| Route | Limit | Notes |
+| --- | --- | --- |
+| `GET /titan-booking/v2/catalogue` | 30/min | services with location time zone, staff names; no Central user ids |
+| `GET /titan-booking/v2/availability?service_id=&date=[&staff_id=]` | 20/min | same answer as the owner API |
+| `POST /titan-booking/v2/holds` | 10/min | always the default ten-minute hold; a caller's `ttl_seconds` is ignored |
+| `POST /titan-booking/v2/bookings` | 5/min | idempotent on `idempotency_key`; 201 new, 200 replay |
+
+Each public booking leaves a `native_booking.public.booking.committed` audit line; linking, a refused
+link and switching a site on or off leave `native_booking.tenant_link.*` and `native_booking.site.*`.
+
 ## Evidence
 
 - `integration/tests/pgsql_native_booking.php` (CI job `postgres-install`): 46 checks, including
@@ -95,3 +122,4 @@ Errors map to HTTP status: `invalid_request` 422, `not_found` 404, and the rest 
   race for one slot.
 - `tests/native_booking_slot_planner_test.php` (CI job `test`): slot arithmetic without a database.
 - `integration/tests/pgsql_owner_booking_api.php` (CI job `postgres-install`): the owner API through the real HTTP stack, with Central sessions, local-login refusal, another company, revocation and audit lines.
+- `integration/tests/pgsql_public_native_booking.php` — linking, switching on, host isolation, hold limits, booking, replay, suspension and unlinking, audit (runs in CI).
