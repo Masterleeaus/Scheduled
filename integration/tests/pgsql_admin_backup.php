@@ -8,6 +8,7 @@ declare(strict_types=1);
  * HTTP kernel to prove that:
  *   - anonymous requests to the backup actions never run them,
  *   - an admin whose role lacks "Basic Settings" cannot create a backup,
+ *   - an admin with a role that has "Basic Settings" still gets 403 (a dump holds every tenant),
  *   - an admin with full access creates a real pg_dump file in the private backups folder,
  *     nothing is written under the public storage folder, and the file downloads by its id,
  *   - a posted file name (path) is ignored, an unknown id is a 404, and a tampered stored name is a 404,
@@ -82,6 +83,7 @@ $backupFiles = static fn (): array => glob($storage.'/app/backups/*.sql') ?: [];
 
 $admins = [];
 $roleId = null;
+$roleIds = [];
 try {
     $db = Illuminate\Support\Facades\DB::connection();
     $db->table('backups')->delete();
@@ -101,6 +103,12 @@ try {
         'created_at' => now(), 'updated_at' => now(),
     ]);
     $limited = $newAdmin($roleId);
+    $settingsRoleId = (int) $db->table('roles')->insertGetId([
+        'name' => 'backup-test-settings', 'permissions' => json_encode(['Dashboard', 'Basic Settings']),
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $roleIds[] = $settingsRoleId;
+    $settingsAdmin = $newAdmin($settingsRoleId);
     $super = $newAdmin(null);
 
     // Anonymous: redirected to sign in, nothing runs.
@@ -112,6 +120,12 @@ try {
     $check($send('GET', '/admin/backup', [], $limited)->getStatusCode() === 302, 'limited admin should not see the backup page');
     $send('POST', '/admin/backup/store', [], $limited);
     $check($backupFiles() === [] && $db->table('backups')->count() === 0, 'limited admin must not create a backup');
+
+    // Tenant boundary: a role with "Basic Settings" is still not the built-in administrator, and a
+    // dump holds every tenant's data, so the backup actions are refused.
+    $check($send('GET', '/admin/backup', [], $settingsAdmin)->getStatusCode() === 403, 'role admin with Basic Settings should get 403 on the backup page');
+    $check($send('POST', '/admin/backup/store', [], $settingsAdmin)->getStatusCode() === 403, 'role admin with Basic Settings should get 403 on store');
+    $check($backupFiles() === [] && $db->table('backups')->count() === 0, 'role admin must not create a backup');
 
     // Full admin: real dump in the private folder.
     $check($send('GET', '/admin/backup', [], $super)->getStatusCode() === 200, 'full admin should see the backup page');
@@ -143,6 +157,7 @@ try {
     }
 
     $log = implode('', array_map('file_get_contents', glob($storage.'/logs/*.log') ?: []));
+    $check(str_contains($log, 'admin.backup.denied {"admin_id":'.$settingsAdmin->id), 'audit log should record the refused attempt');
     foreach (['created', 'downloaded', 'deleted'] as $action) {
         $check(str_contains($log, 'admin.backup.'.$action.' {"admin_id":'.$super->id), 'audit log should record '.$action.' with the admin id');
     }
@@ -153,7 +168,10 @@ try {
         $admin->delete();
     }
     if ($roleId !== null) {
-        Illuminate\Support\Facades\DB::table('roles')->where('id', $roleId)->delete();
+        $roleIds[] = $roleId;
+    }
+    if ($roleIds !== []) {
+        Illuminate\Support\Facades\DB::table('roles')->whereIn('id', $roleIds)->delete();
     }
     Illuminate\Support\Facades\DB::table('backups')->delete();
 }

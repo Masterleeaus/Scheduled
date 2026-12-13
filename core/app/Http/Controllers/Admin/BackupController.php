@@ -19,9 +19,25 @@ use Throwable;
  * posted path cannot reach any other file. Every create, download and delete is written to the log
  * with the admin's id as an audit record. The routes sit inside the "Basic Settings" permission group,
  * the same permission that shows the Backup link in the admin menu.
+ *
+ * Tenant boundary: a dump holds every tenant's data, so only the built-in administrator (an admin
+ * with no role) may use these actions. Admins with a role, even one that has "Basic Settings",
+ * get a 403 and the attempt is logged.
  */
 class BackupController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware(function ($request, $next) {
+            $admin = Auth::guard('admin')->user();
+            if (! $admin || $admin->role_id !== null) {
+                $this->audit('denied', null, '-');
+                abort(403);
+            }
+            return $next($request);
+        });
+    }
+
     public function index()
     {
         $data['backups'] = Backup::orderBy('id', 'DESC')->paginate(10);
