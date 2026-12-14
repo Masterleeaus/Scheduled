@@ -1,3 +1,9 @@
+## Repository status — donor archive (14 December 2026)
+
+> **Not a standalone Titan Zero product.** Supercharged is the sole business application. Scheduled is retained only as source/history while required booking and scheduling capabilities are assessed and migrated under [Supercharged #630](https://github.com/Masterleeaus/Supercharged/issues/630) and backlog register [#617](https://github.com/Masterleeaus/Supercharged/issues/617). Do not follow legacy instructions below that describe Scheduled/Cleanto as separately deployed apps or Central/Logto/OIDC as identity or database authorities. Treat site-builder, payment and product claims as historical scope until explicitly accepted in the Supercharged roadmap. Preserve source and data until migration, provenance, reconciliation, rollback and staging acceptance are evidenced. No migration or cutover is implied by this notice.
+
+---
+
 ## Definitive Titan Zero product direction — 14 December 2026
 
 > REPOSITORY STATUS — DONOR SOURCE, NOT A SEPARATE PRODUCT. Titan Zero has one business application: Supercharged (https://titanzero.pro), with https://titanzero.io as its public website. Scheduled is no longer a separately marketed, deployed or logged-in app. Its required booking, calendar, service, availability, dispatch, recurring appointment, cancellation/rescheduling and booking handoff capabilities are to be migrated into modular Supercharged domains. Preserve existing data, rules, tests and useful source until migration and acceptance are complete. Do not build a new standalone Scheduled product or site builder product. Remove Central/Logto/OIDC assumptions; Supercharged owns platform identity and tenancy. Master roadmap: https://github.com/Masterleeaus/Supercharged/issues/615. This direction supersedes older product identity and multi-app architecture statements below.
