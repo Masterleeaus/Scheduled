@@ -360,6 +360,7 @@ Route::group(['prefix' => 'user', 'middleware' => ['auth', 'userstatus', 'setlan
   Route::post('/booking/manage/{id}/reschedule','User\BookingOwnerController@reschedule')->where('id','[0-9]+')->middleware('central.session:bookings:read')->name('user.booking.manage.reschedule');
   // Native booking core on PostgreSQL (#46, #58). JSON only; the company comes from the Central session.
   Route::group(['prefix' => 'bookings', 'middleware' => ['central.session:bookings:read']], function () {
+    Route::get('/manage', 'User\NativeBookingController@page')->name('user.bookings.manage');
     Route::get('/catalogue', 'User\NativeBookingController@catalogue')->name('user.bookings.catalogue');
     Route::get('/availability', 'User\NativeBookingController@availability')->name('user.bookings.availability');
     Route::get('/', 'User\NativeBookingController@index')->name('user.bookings.index');

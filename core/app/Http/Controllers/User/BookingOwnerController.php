@@ -12,7 +12,11 @@ final class BookingOwnerController extends Controller {
   catch(\DomainException $e){return response()->json(['error'=>'Booking rule rejected request'],409);}
   catch(\Throwable $e){report($e);return response()->json(['error'=>'Booking service unavailable'],503);}
  }
- public function index(){return view('user.booking-management');}
+ public function index(Request $r){
+  // A Central company books on the native core (#46); only local-login owners still use the Cleanto screen.
+  if(\App\Booking\Native\CentralCompany::fromRequest($r)!==null)return redirect()->route('user.bookings.manage');
+  return view('user.booking-management');
+ }
  private function filters(Request $r):array {return $r->only(['from','to','status','staff_id']);}
  public function list(Request $r,BookingOwnerGateway $g){return $this->invoke($g,'owner_booking_list',array_merge($this->filters($r),['limit'=>$r->input('limit',30),'offset'=>$r->input('offset',0)]));}
  public function summary(Request $r,BookingOwnerGateway $g){return $this->invoke($g,'owner_booking_summary',$this->filters($r));}
