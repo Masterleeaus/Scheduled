@@ -21,7 +21,9 @@ declare(strict_types=1);
  * Run: php integration/tests/pgsql_owner_booking_api.php
  */
 
-foreach (['SESSION_DRIVER' => 'array', 'CACHE_DRIVER' => 'array', 'APP_DEBUG' => 'false', 'LOG_CHANNEL' => 'single'] as $key => $value) {
+// APP_RUNNING_IN_CONSOLE=false makes the app boot as it does behind a web server, so the shared
+// layout data ($bs and friends) is there when the owner screen renders.
+foreach (['SESSION_DRIVER' => 'array', 'CACHE_DRIVER' => 'array', 'APP_DEBUG' => 'false', 'LOG_CHANNEL' => 'single', 'APP_RUNNING_IN_CONSOLE' => 'false'] as $key => $value) {
     if (getenv($key) === false) {
         putenv("$key=$value");
         $_ENV[$key] = $_SERVER[$key] = $value;
@@ -139,6 +141,16 @@ try {
     $check($res->getStatusCode() === 403 && ($body($res)['error'] ?? '') === 'central_session_required', 'local-login session gets 403 central_session_required');
     $res = $send('GET', '/user/bookings/catalogue', null, $owner, $central($A, false));
     $check($res->getStatusCode() === 403, 'Central session without the bookings grant gets 403');
+
+    // ---- the owner screen ----
+    $res = $send('GET', '/user/bookings/manage', null, $owner, $central($A));
+    $html = (string) $res->getContent();
+    $check($res->getStatusCode() === 200 && str_contains($html, 'id="native-booking-owner"') && str_contains($html, 'titan-native-owner.js'), 'the owner screen loads for a Central session (got '.$res->getStatusCode().')');
+    $check(str_contains((string) $res->headers->get('Cache-Control'), 'no-store'), 'the owner screen is not cached');
+    $res = $send('GET', '/user/bookings/manage', null, $owner);
+    $check($res->getStatusCode() === 200 && str_contains((string) $res->getContent(), 'Sign in through Titan Central') && !str_contains((string) $res->getContent(), 'titan-native-owner.js'), 'a local-login session sees the sign-in note and no booking screen');
+    $res = $send('GET', '/user/booking/manage', null, $owner, $central($A));
+    $check($res->getStatusCode() === 302 && str_ends_with((string) $res->headers->get('Location'), '/user/bookings/manage'), 'the old booking page sends a Central session to the native screen');
 
     // ---- set up ----
     $ca = $central($A);

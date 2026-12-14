@@ -24,6 +24,13 @@ class NativeBookingController extends Controller
         'hold_invalid' => 409, 'version_conflict' => 409, 'already_cancelled' => 409,
     ];
 
+    /** The owner's booking screen. The page itself holds no booking data; it loads everything from the JSON routes. */
+    public function page(Request $r)
+    {
+        return response()->view('user.native-booking-management', ['company' => CentralCompany::fromRequest($r)])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
     public function catalogue(Request $r): JsonResponse
     {
         return $this->respond($r, fn (string $c) => $this->catalogueService()->catalogue($c));
