@@ -26,7 +26,12 @@
 @if($document['phone'])<p>{{ $document['phone'] }}</p>@endif</section></main><footer><div class="wrap">{{ $site->name }}</div></footer>@endif
 @include('front.sites.partials.features')
 @include('front.sites.partials.lead-form')
-@if(!$preview && \App\Services\Sites\SiteBookingIntegration::supported((string)$site->template_key))
+@if(!$preview && \App\Booking\Native\NativePublicSite::enabledForSite((int)$site->id, request()->getHost()))
+@php($verticalBookingLabels = \App\Services\Sites\SiteBookingIntegration::supported((string)$site->template_key) ? \App\Services\Sites\SiteBookingIntegration::labels((string)$site->template_key, $document['vertical_key'] ?? null) : [])
+<section class="vertical-booking-availability wrap" id="live-availability" aria-label="Book an appointment">
+@include('front.partials.native-booking-widget')
+</section>
+@elseif(!$preview && \App\Services\Sites\SiteBookingIntegration::supported((string)$site->template_key))
 @php($verifiedBooking = \App\Services\Sites\SiteBookingIntegration::active($site,request()->getHost()))
 @if($verifiedBooking)
 @php($mappedCleantoServiceIds = \App\Services\Sites\SiteCleantoServiceMapping::current($site))

@@ -14,6 +14,18 @@ use Illuminate\Support\Facades\DB;
  */
 final class NativePublicSite
 {
+    /** True when this request's host books natively for this very site. */
+    public static function enabledForSite(int $siteId, string $host): bool
+    {
+        try {
+            $normal = PublicHost::normalize($host);
+        } catch (\Throwable $e) {
+            return false;
+        }
+        return self::companyForHost($normal) !== null
+            && DB::table('booking_native_sites')->where('hostname', $normal)->where('site_id', $siteId)->where('enabled', true)->exists();
+    }
+
     public static function companyForHost(string $host): ?string
     {
         try {

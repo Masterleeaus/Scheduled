@@ -56,6 +56,9 @@ jobs:
         working-directory: scheduled
         run: npm test
 
+      - name: Website booking widget Node tests
+        run: node --check assets/front/js/titan-native-booking.js && node --test tests/js/*.test.cjs
+
       # Preflight is a readiness report. The example/unconfigured tree is NOT ready, and three
       # manual-verification checks are always reported as not passed, so exit 1 is the only
       # expected result here. Any other exit code or invalid JSON fails.

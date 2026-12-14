@@ -29,7 +29,7 @@ final class SiteDocument {
         }
         if (!preg_match('/^#[0-9a-fA-F]{6}$/',$value['accent'])) throw ValidationException::withMessages(['document'=>'Invalid accent.']);
         $url=$value['cta_url'];
-        if ($url!=='' && !preg_match('~^/(?!/)[a-zA-Z0-9/_\-?#=&%.]*$~D',$url) && !preg_match('~^https://[a-z0-9.-]+(?:/[a-zA-Z0-9/_\-?#=&%.]*)?$~iD',$url)) throw ValidationException::withMessages(['document'=>'Invalid CTA URL.']);
+        if ($url!=='' && !preg_match('~^#[a-z0-9][a-z0-9_-]{0,63}$~D',$url) && !preg_match('~^/(?!/)[a-zA-Z0-9/_\-?#=&%.]*$~D',$url) && !preg_match('~^https://[a-z0-9.-]+(?:/[a-zA-Z0-9/_\-?#=&%.]*)?$~iD',$url)) throw ValidationException::withMessages(['document'=>'Invalid CTA URL.']);
         if ($value['contact_email']!=='' && !filter_var($value['contact_email'],FILTER_VALIDATE_EMAIL)) throw ValidationException::withMessages(['document'=>'Invalid email.']);
         foreach(['services'=>['name'=>120,'description'=>500], 'faqs'=>['question'=>180,'answer'=>1000], 'testimonials'=>['name'=>100,'quote'=>600], 'team'=>['name'=>100,'role'=>140], 'gallery'=>['url'=>250,'alt'=>180]] as $list=>$fields) {
             if (!isset($value[$list]) && in_array($list,['testimonials','team','gallery'],true)) $value[$list]=[];
